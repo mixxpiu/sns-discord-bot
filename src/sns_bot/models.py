@@ -26,6 +26,7 @@ class Post(BaseModel):
     post_id: str
     author: str
     author_code: str | None = None
+    member_codes: list[str] = Field(default_factory=list)
     text: str
     url: str
     published_at: str

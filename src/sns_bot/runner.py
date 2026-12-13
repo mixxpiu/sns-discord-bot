@@ -30,17 +30,35 @@ class RunSummary:
     baseline_created: bool = False
 
 
+def _allow_secondary_ping(source_name: str, settings: Settings) -> bool:
+    if source_name == "youtube":
+        return settings.youtube_ping_secondary_channels
+    if source_name == "x":
+        return settings.x_ping_secondary_channels
+    return settings.fans_ping_secondary_channels
+
+
 def _resolve_ping_role_id(post: Post, settings: Settings) -> str | None:
     if post.source == "youtube":
         return settings.youtube_ping_role_id
+    if post.source == "x":
+        return settings.x_ping_role_id
     return settings.fans_ping_role_id
 
 
-def _resolve_member_role_id(post: Post, settings: Settings) -> str | None:
-    if post.source != "fans":
-        return None
-    key = (post.author_code or post.author).strip().lower()
-    return settings.fans_member_role_map.get(key)
+def _resolve_member_role_ids(post: Post, settings: Settings) -> list[str]:
+    if post.member_codes:
+        role_ids: list[str] = []
+        for code in post.member_codes:
+            rid = settings.fans_member_role_map.get(code.strip().lower())
+            if rid and rid not in role_ids:
+                role_ids.append(rid)
+        return role_ids
+    if post.source == "fans":
+        key = (post.author_code or post.author).strip().lower()
+        rid = settings.fans_member_role_map.get(key)
+        return [rid] if rid else []
+    return []
 
 
 def deliver_post_to_channel(
@@ -68,7 +86,7 @@ def deliver_post_to_channel(
             prepared.files,
             prepared.fallback_links,
             ping_role_id=ping_role_id,
-            member_role_id=_resolve_member_role_id(post, settings),
+            member_role_ids=_resolve_member_role_ids(post, settings),
             translated_text=translated,
         )
 
@@ -165,7 +183,8 @@ def run_source_cycle(
                     else []
                 )
                 use_forward = (
-                    settings.fans_forward_secondary_channels
+                    source_name == "fans"
+                    and settings.fans_forward_secondary_channels
                     and primary_channel_id is not None
                     and item.target_channel_id != primary_channel_id
                     and bool(primary_msg_ids)
@@ -181,9 +200,7 @@ def run_source_cycle(
                     )
                 else:
                     allow_ping = item.target_channel_id == primary_channel_id or (
-                        settings.youtube_ping_secondary_channels
-                        if source_name == "youtube"
-                        else settings.fans_ping_secondary_channels
+                        _allow_secondary_ping(source_name, settings)
                     )
                     msg_ids = deliver_post_to_channel(
                         post,
@@ -342,7 +359,8 @@ def run_source_cycle(
                 if cid == primary_channel_id:
                     continue
                 use_forward = (
-                    settings.fans_forward_secondary_channels
+                    source_name == "fans"
+                    and settings.fans_forward_secondary_channels
                     and primary_channel_id is not None
                     and bool(primary_msg_ids)
                 )
@@ -359,7 +377,7 @@ def run_source_cycle(
                             discord_client,
                             http_client,
                             settings,
-                            allow_ping=settings.fans_ping_secondary_channels,
+                            allow_ping=_allow_secondary_ping(source_name, settings),
                             dry_run=True,
                         )
                     sent_count += 1
@@ -379,7 +397,7 @@ def run_source_cycle(
                             discord_client,
                             http_client,
                             settings,
-                            allow_ping=settings.fans_ping_secondary_channels,
+                            allow_ping=_allow_secondary_ping(source_name, settings),
                             dry_run=False,
                         )
                         action = "Sent"

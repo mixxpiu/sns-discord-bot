@@ -10,6 +10,7 @@ dependencies = [
     "pydantic-settings>=2.6.0",
     "PyJWT>=2.9.0",
     "ytnoti>=3.0.4",
+    "tweety-ns>=2.4.0",
 ]
 
 [project.scripts]

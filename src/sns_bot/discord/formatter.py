@@ -9,6 +9,12 @@ DISCORD_MAX_CONTENT = 2000
 DISCORD_MAX_FILES_PER_MSG = 10
 DISCORD_MAX_BATCH_BYTES = 8_500_000
 
+_X_ACCOUNT_TAGS: dict[str, str] = {
+    "we_nmixx": "#WE_NMIXX",
+    "nmixx_official": "#NMIXX_OFFICIAL",
+    "jypjapan_nmixx": "#NMIXX_JAPAN",
+}
+
 
 @dataclass(frozen=True)
 class DiscordChunk:
@@ -21,9 +27,22 @@ def _build_main_content(
     fallback_links: list[str],
     ping_role_id: str | None = None,
     member_role_id: str | None = None,
+    member_role_ids: list[str] | None = None,
     translated_text: str | None = None,
 ) -> str:
-    role_tags = " ".join(f"<@&{rid}>" for rid in (ping_role_id, member_role_id) if rid)
+    header_tokens: list[str] = []
+    if ping_role_id:
+        header_tokens.append(f"<@&{ping_role_id}>")
+    if post.source == "x" and post.author_code:
+        tag = _X_ACCOUNT_TAGS.get(post.author_code.lower(), f"#{post.author_code.upper()}")
+        header_tokens.append(tag)
+
+    seen_member_roles: set[str] = {ping_role_id} if ping_role_id else set()
+    for rid in [member_role_id, *(member_role_ids or [])]:
+        if rid and rid not in seen_member_roles:
+            seen_member_roles.add(rid)
+            header_tokens.append(f"<@&{rid}>")
+    role_tags = " ".join(header_tokens)
     parts: list[str] = []
     if role_tags:
         parts.append(role_tags)
@@ -105,6 +124,7 @@ def format_post_chunks(
     fallback_links: list[str],
     ping_role_id: str | None = None,
     member_role_id: str | None = None,
+    member_role_ids: list[str] | None = None,
     translated_text: str | None = None,
 ) -> list[DiscordChunk]:
     """Split a post and its attachments into Discord-safe message chunks."""
@@ -113,6 +133,7 @@ def format_post_chunks(
         fallback_links,
         ping_role_id=ping_role_id,
         member_role_id=member_role_id,
+        member_role_ids=member_role_ids,
         translated_text=translated_text,
     )
     batches = _batch_files(files)

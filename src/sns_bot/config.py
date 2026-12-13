@@ -58,6 +58,17 @@ class Settings(BaseSettings):
     youtube_webhook_secret: str | None = None
     youtube_upcoming_check_seconds: int = 60
 
+    x_target_channels: str = ""
+    x_list_id: str = ""
+    x_auth_token: str | None = None
+    x_session_path: Path = Path("data/x_session")
+    x_ping_role_id: str | None = None
+    x_ping_secondary_channels: bool = False
+    x_include_retweets: bool = False
+    x_include_replies: bool = False
+    x_poll_interval_seconds: int = 600
+    x_poll_jitter_seconds: int = 120
+
     gemini_api_key: str | None = None
     gemini_model: str = "gemini-3.1-flash-lite"
     translate_target_lang: str = "vi"
@@ -140,3 +151,28 @@ class Settings(BaseSettings):
                 seen.add(cid)
                 result.append(cid)
         return result
+
+    @computed_field
+    @property
+    def x_target_channel_ids(self) -> list[str]:
+        """Parsed, deduplicated list of Discord channel/thread IDs for X."""
+        seen: set[str] = set()
+        result: list[str] = []
+        for item in self.x_target_channels.split(","):
+            item = item.strip()
+            if not item:
+                continue
+            cid = parse_discord_channel_id(item)
+            if cid not in seen:
+                seen.add(cid)
+                result.append(cid)
+        return result
+
+    @computed_field
+    @property
+    def x_resolved_list_id(self) -> str | None:
+        """Numeric X List ID extracted from a URL or raw ID."""
+        raw = self.x_list_id.strip()
+        if not raw:
+            return None
+        return parse_discord_channel_id(raw)

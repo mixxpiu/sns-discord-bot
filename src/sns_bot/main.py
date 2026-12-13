@@ -4,6 +4,7 @@ import argparse
 import contextlib
 import json
 import logging
+import random
 import signal
 import sys
 import threading
@@ -19,6 +20,8 @@ from sns_bot.runner import run_source_cycle
 from sns_bot.sources.fans.auth import SOURCE_NAME as FANS_SOURCE
 from sns_bot.sources.fans.auth import FansAuthExpiredError, FansAuthManager
 from sns_bot.sources.fans.client import FansClient
+from sns_bot.sources.x.client import XAuthError, XClient
+from sns_bot.sources.x.mapper import SOURCE_NAME as X_SOURCE
 from sns_bot.sources.youtube.notifier import (
     build_youtube_notifier,
     check_pending_upcoming_and_retries,
@@ -69,10 +72,24 @@ def _cmd_status(settings: Settings, db: Database) -> int:
     else:
         print("FANS auth status: NOT BOOTSTRAPPED")
     print(f"Due retries     : {len(due)}")
+    if settings.x_resolved_list_id:
+        x_baseline = db.is_baseline_initialized(X_SOURCE)
+        x_due = db.get_due_retries(X_SOURCE, max_attempts=settings.retry_max_attempts)
+        print(f"X list ID       : {settings.x_resolved_list_id}")
+        print(f"X baseline ready: {x_baseline}")
+        print(f"X due retries   : {len(x_due)}")
     return 0
 
 
-def _cmd_run(args: argparse.Namespace, settings: Settings, db: Database) -> int:
+def _is_x_enabled(settings: Settings) -> bool:
+    has_auth = (
+        bool(settings.x_auth_token)
+        or settings.x_session_path.with_suffix(".tw_session").exists()
+    )
+    return bool(settings.x_target_channel_ids and settings.x_resolved_list_id and has_auth)
+
+
+def _run_fans_once(settings: Settings, db: Database, dry_run: bool) -> int:
     auth = FansAuthManager(db, settings)
     with httpx.Client(timeout=settings.http_timeout_seconds) as http_client:
         fans_client = FansClient(settings=settings, auth_manager=auth, http_client=http_client)
@@ -87,7 +104,7 @@ def _cmd_run(args: argparse.Namespace, settings: Settings, db: Database) -> int:
                 target_channel_ids=settings.fans_target_channel_ids,
                 http_client=http_client,
                 settings=settings,
-                dry_run=args.dry_run,
+                dry_run=dry_run,
             )
             logger.info(
                 "Cycle finished: source=%s fetched=%d sent=%d retried=%d "
@@ -103,6 +120,60 @@ def _cmd_run(args: argparse.Namespace, settings: Settings, db: Database) -> int:
         except FansAuthExpiredError as exc:
             logger.critical("Halted: %s", exc)
             return 2
+
+
+def _run_x_once(settings: Settings, db: Database, dry_run: bool) -> int:
+    if not _is_x_enabled(settings):
+        logger.warning("X source is not configured; skipping X cycle")
+        return 0
+    with httpx.Client(timeout=settings.http_timeout_seconds) as http_client:
+        x_client = XClient(settings=settings)
+        discord_client = DiscordClient(
+            bot_token=settings.discord_bot_token, http_client=http_client
+        )
+        try:
+            summary = run_source_cycle(
+                source_adapter=x_client,
+                db=db,
+                discord_client=discord_client,
+                target_channel_ids=settings.x_target_channel_ids,
+                http_client=http_client,
+                settings=settings,
+                dry_run=dry_run,
+            )
+            logger.info(
+                "Cycle finished: source=%s fetched=%d sent=%d retried=%d "
+                "failed=%d baseline_created=%s",
+                summary.source,
+                summary.fetched_count,
+                summary.sent_count,
+                summary.retried_count,
+                summary.failed_count,
+                summary.baseline_created,
+            )
+            return 0
+        except XAuthError as exc:
+            logger.critical("X auth error: %s", exc)
+            return 2
+
+
+def _cmd_run(args: argparse.Namespace, settings: Settings, db: Database) -> int:
+    source = getattr(args, "source", "all")
+    rc = 0
+    if source in ("all", "fans"):
+        rc = max(rc, _run_fans_once(settings, db, args.dry_run))
+    if source in ("all", "x") and (source == "x" or _is_x_enabled(settings)):
+        rc = max(rc, _run_x_once(settings, db, args.dry_run))
+    return rc
+
+
+def _next_x_delay(base_interval: int, jitter: int) -> float:
+    """Compute next X poll delay with random symmetric jitter (minimum 60s)."""
+    base = max(60, base_interval)
+    j = max(0, jitter)
+    low = max(60.0, float(base - j))
+    high = float(base + j)
+    return random.uniform(low, high)
 
 
 def _cmd_start(args: argparse.Namespace, settings: Settings, db: Database) -> int:
@@ -142,18 +213,38 @@ def _cmd_start(args: argparse.Namespace, settings: Settings, db: Database) -> in
             )
 
         logger.info("Starting sns-bot scheduler (fans_interval=%ds)", interval)
-        run_args = argparse.Namespace(dry_run=args.dry_run)
+        x_interval = max(60, settings.x_poll_interval_seconds)
+        x_jitter = max(0, settings.x_poll_jitter_seconds)
+        x_enabled = _is_x_enabled(settings)
+        if x_enabled:
+            logger.info(
+                "X polling enabled (interval=%ds +/- %ds, list_id=%s)",
+                x_interval,
+                x_jitter,
+                settings.x_resolved_list_id,
+            )
+
         next_fans_at = 0.0
+        next_x_at = 0.0
         next_yt_check_at = 0.0
 
         while not stop_event.is_set():
             now = time.monotonic()
             if now >= next_fans_at:
                 try:
-                    _cmd_run(run_args, settings, db)
+                    _run_fans_once(settings, db, args.dry_run)
                 except Exception as exc:
                     logger.error("Unhandled error in scheduled FANS cycle: %s", exc)
                 next_fans_at = time.monotonic() + interval
+
+            if x_enabled and now >= next_x_at:
+                try:
+                    _run_x_once(settings, db, args.dry_run)
+                except Exception as exc:
+                    logger.error("Unhandled error in scheduled X cycle: %s", exc)
+                delay = _next_x_delay(x_interval, x_jitter)
+                logger.debug("Next X poll scheduled in %.1fs", delay)
+                next_x_at = time.monotonic() + delay
 
             if settings.youtube_target_channel_ids and now >= next_yt_check_at:
                 try:
@@ -174,6 +265,8 @@ def _cmd_start(args: argparse.Namespace, settings: Settings, db: Database) -> in
                 next_yt_check_at = time.monotonic() + yt_check_interval
 
             wakeup = next_fans_at
+            if x_enabled:
+                wakeup = min(wakeup, next_x_at)
             if settings.youtube_target_channel_ids:
                 wakeup = min(wakeup, next_yt_check_at)
             sleep_for = max(1.0, wakeup - time.monotonic())
@@ -239,6 +332,12 @@ def build_parser() -> argparse.ArgumentParser:
 
     run_p = sub.add_parser("run", help="Run one polling and delivery cycle")
     run_p.add_argument(
+        "--source",
+        choices=["all", "fans", "x"],
+        default="all",
+        help="Which polling source to run (default: all)",
+    )
+    run_p.add_argument(
         "--dry-run", action="store_true", help="Fetch and format without sending or saving"
     )
 
@@ -298,6 +397,7 @@ def main(argv: list[str] | None = None) -> int:
             settings.discord_bot_token,
             settings.gemini_api_key,
             settings.youtube_webhook_secret,
+            settings.x_auth_token,
         )
         if s
     ]
