@@ -1,0 +1,165 @@
+import json
+from pathlib import Path
+
+import httpx
+import respx
+
+from sns_bot.config import Settings
+from sns_bot.discord.client import DiscordClient
+from sns_bot.sources.youtube.metadata import YouTubeVideoKind, inspect_youtube_video
+from sns_bot.sources.youtube.notifier import (
+    check_pending_upcoming_and_retries,
+    process_youtube_video_event,
+)
+from sns_bot.storage.db import Database
+
+
+def _make_settings(tmp_path: Path) -> Settings:
+    return Settings(
+        discord_bot_token="bot_token_1234567890",
+        fans_target_channels="111",
+        youtube_target_channels="111,222",
+        youtube_channel_ids="UCnUAyD4t2LkvW68YrDh7fDg,UCcSs_ahfAdcXif9ytpARdfQ",
+        youtube_ping_role_id="1453373921134117026",
+        youtube_ping_secondary_channels=False,
+        gemini_api_key="gemini_key_123",
+        db_path=tmp_path / "bot.db",
+        log_dir=tmp_path / "logs",
+    )
+
+
+def _watch_html(
+    *,
+    title: str = "Test Video",
+    author: str = "NMIXX",
+    channel_id: str = "UCnUAyD4t2LkvW68YrDh7fDg",
+    is_upcoming: bool = False,
+    is_live: bool = False,
+    is_live_content: bool = False,
+    is_live_now: bool = False,
+) -> str:
+    payload = {
+        "videoDetails": {
+            "title": title,
+            "author": author,
+            "channelId": channel_id,
+            "isUpcoming": is_upcoming,
+            "isLive": is_live,
+            "isLiveContent": is_live_content,
+        },
+        "microformat": {
+            "playerMicroformatRenderer": {
+                "publishDate": "2026-12-13T12:00:00+00:00",
+                "liveBroadcastDetails": {"isLiveNow": is_live_now} if is_live_content else {},
+            }
+        },
+    }
+    return f"<html><script>var ytInitialPlayerResponse = {json.dumps(payload)};</script></html>"
+
+
+@respx.mock
+def test_inspect_youtube_video_classifies_shorts_and_live() -> None:
+    respx.get("https://www.youtube.com/shorts/short1").mock(return_value=httpx.Response(200))
+    respx.get("https://www.youtube.com/watch?v=short1").mock(
+        return_value=httpx.Response(200, text=_watch_html(title="My Short"))
+    )
+
+    respx.get("https://www.youtube.com/shorts/live1").mock(
+        return_value=httpx.Response(303, headers={"location": "https://www.youtube.com/watch?v=live1"})
+    )
+    respx.get("https://www.youtube.com/watch?v=live1").mock(
+        return_value=httpx.Response(
+            200,
+            text=_watch_html(
+                title="Live Stream!", is_live=True, is_live_content=True, is_live_now=True
+            ),
+        )
+    )
+
+    with httpx.Client() as client:
+        short_info = inspect_youtube_video("short1", client)
+        assert short_info.kind == YouTubeVideoKind.SHORTS
+        assert short_info.url == "https://www.youtube.com/shorts/short1"
+
+        live_info = inspect_youtube_video("live1", client)
+        assert live_info.kind == YouTubeVideoKind.LIVE
+        assert live_info.url == "https://www.youtube.com/watch?v=live1"
+
+
+@respx.mock
+def test_youtube_upcoming_skips_then_sends_when_live_and_ignores_edits(tmp_path: Path) -> None:
+    settings = _make_settings(tmp_path)
+    db = Database(settings.db_path)
+
+    respx.get("https://www.youtube.com/shorts/vid_live").mock(
+        return_value=httpx.Response(303, headers={"location": "https://www.youtube.com/watch?v=vid_live"})
+    )
+    watch_route = respx.get("https://www.youtube.com/watch?v=vid_live").mock(
+        side_effect=[
+            httpx.Response(
+                200,
+                text=_watch_html(title="Waiting Room", is_upcoming=True, is_live_content=True),
+            ),
+            httpx.Response(
+                200,
+                text=_watch_html(
+                    title="Live Now!", is_live=True, is_live_content=True, is_live_now=True
+                ),
+            ),
+        ]
+    )
+    respx.post(
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent"
+    ).mock(
+        return_value=httpx.Response(
+            200,
+            json={"candidates": [{"content": {"parts": [{"text": "Đang phát trực tiếp!"}]}}]},
+        )
+    )
+    primary_send = respx.post("https://discord.com/api/v10/channels/111/messages").mock(
+        return_value=httpx.Response(200, json={"id": "msg_111"})
+    )
+    topic_send = respx.post("https://discord.com/api/v10/channels/222/messages").mock(
+        return_value=httpx.Response(200, json={"id": "msg_222"})
+    )
+
+    try:
+        with httpx.Client() as http_client:
+            discord_client = DiscordClient(settings.discord_bot_token, http_client)
+
+            # 1. Upcoming stream is skipped and queued in youtube_upcoming
+            status1 = process_youtube_video_event(
+                "vid_live", settings, http_client, discord_client, db
+            )
+            assert status1 == "upcoming_skipped"
+            assert len(db.list_youtube_upcoming()) == 1
+            assert primary_send.call_count == 0
+
+            # 2. Periodic check (or edit event) catches live transition and delivers
+            sent_live, retried = check_pending_upcoming_and_retries(
+                settings, http_client, discord_client, db
+            )
+            assert sent_live == 1
+            assert retried == 0
+            assert db.list_youtube_upcoming() == []
+            assert primary_send.call_count == 1
+            assert topic_send.call_count == 1
+
+            p_payload = json.loads(primary_send.calls[0].request.content.decode("utf-8"))
+            t_payload = json.loads(topic_send.calls[0].request.content.decode("utf-8"))
+            assert p_payload["allowed_mentions"] == {"roles": ["1453373921134117026"]}
+            assert t_payload["allowed_mentions"] == {"parse": [], "replied_user": False}
+            assert "<@&1453373921134117026>" in p_payload["content"]
+            expected_link = "[Đang phát trực tiếp!](https://www.youtube.com/watch?v=vid_live)"
+            assert expected_link in p_payload["content"]
+            assert "-# (Dịch bởi AI)" in p_payload["content"]
+
+            # 3. Subsequent edit event on already-posted video is ignored without hitting YouTube
+            calls_before = watch_route.call_count
+            status3 = process_youtube_video_event(
+                "vid_live", settings, http_client, discord_client, db
+            )
+            assert status3 == "already_posted"
+            assert watch_route.call_count == calls_before
+    finally:
+        db.close()

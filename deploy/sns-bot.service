@@ -1,0 +1,16 @@
+[Unit]
+Description=SNS to Discord Bot (FANS polling + YouTube ytnoti WebSub)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/sns-discord-bot
+ExecStart=/opt/sns-discord-bot/.venv/bin/sns-bot start
+Restart=always
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,7 @@
+# DuckDNS domain configured for sns-discord-bot YouTube WebSub
+# Install Caddy on Ubuntu/Debian: sudo apt install -y caddy
+# Then copy to /etc/caddy/Caddyfile and run: sudo systemctl reload caddy
+
+vnmixx-discord-bot.duckdns.org {
+    reverse_proxy 127.0.0.1:8000
+}
