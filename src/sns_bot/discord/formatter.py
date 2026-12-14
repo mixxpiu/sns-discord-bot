@@ -81,13 +81,21 @@ def _build_main_content(
     if not body and not extra:
         return role_tags[:DISCORD_MAX_CONTENT]
 
+    needs_trailing_spacer = has_attachments or bool(extra)
+    fence_overhead = 10 if needs_trailing_spacer else 8  # "```\n" + "\n```" (+ "\n\u2800")
+
     overhead_parts = [p for p in (role_tags, extra) if p]
-    overhead = sum(len(p) for p in overhead_parts) + (len(overhead_parts) * 2)
+    overhead = sum(len(p) for p in overhead_parts) + (len(overhead_parts) * 2) + fence_overhead
     available = max(0, DISCORD_MAX_CONTENT - overhead)
 
     if body:
+        body = body.replace("```", "'''")
         if len(body) > available:
             body = body[: max(0, available - 3)].rstrip() + "..."
+        if needs_trailing_spacer:
+            body = f"```\n{body}\n```\n\u2800"
+        else:
+            body = f"```\n{body}\n```"
         parts.append(body)
 
     if extra:
