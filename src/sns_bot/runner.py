@@ -287,6 +287,10 @@ def run_source_cycle(
         posts_chrono = sorted(posts, key=lambda p: p.published_at)
 
         for post in posts_chrono:
+            # Skip posts already baselined/sent for this source (e.g. after channel changes);
+            # partial per-channel failures are handled via retry_queue in step 1.
+            if db.any_posted_for_source(source_name, post.post_id):
+                continue
             pending_targets = [
                 cid
                 for cid in target_channel_ids

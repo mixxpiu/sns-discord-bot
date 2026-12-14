@@ -77,6 +77,7 @@ def test_end_to_end_baseline_then_partial_failure_then_retry(tmp_path: Path) -> 
             httpx.Response(200, json=baseline_resp),
             httpx.Response(200, json=new_post_resp),
             httpx.Response(200, json=new_post_resp),
+            httpx.Response(200, json=new_post_resp),
         ]
     )
 
@@ -116,5 +117,13 @@ def test_end_to_end_baseline_then_partial_failure_then_retry(tmp_path: Path) -> 
         assert chan1.call_count == 1
         assert chan2.call_count == 2
         assert db.is_posted("fans", "11", "222") is True
+
+        # Cycle 4: switching to new target channels does NOT backfill old known posts
+        chan3 = respx.post(f"{DISCORD_API_BASE}/channels/333/messages").mock(
+            return_value=httpx.Response(200, json={"id": "m3"})
+        )
+        s4 = run_source_cycle(fans, db, dc, ["333"], http, settings)
+        assert s4.sent_count == 0
+        assert chan3.call_count == 0
 
     db.close()
