@@ -86,6 +86,7 @@ def process_youtube_video_event(
                     http_client=http_client,
                     settings=settings,
                     allow_ping=allow_ping,
+                    is_secondary_thread=(cid != primary_channel_id),
                     dry_run=dry_run,
                 )
                 if not dry_run:
@@ -169,6 +170,7 @@ def check_pending_upcoming_and_retries(
                     http_client=http_client,
                     settings=settings,
                     allow_ping=allow_ping,
+                    is_secondary_thread=(item.target_channel_id != primary_channel_id),
                     dry_run=dry_run,
                 )
                 if not dry_run:

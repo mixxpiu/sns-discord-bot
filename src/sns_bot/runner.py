@@ -72,6 +72,7 @@ def deliver_post_to_channel(
     http_client: httpx.Client,
     settings: Settings,
     allow_ping: bool = True,
+    is_secondary_thread: bool = False,
     dry_run: bool = False,
 ) -> list[str]:
     """Prepare media and send all message chunks for a single post to one channel."""
@@ -106,6 +107,8 @@ def deliver_post_to_channel(
             )
             return ["dry-run"]
 
+        webhook_url = settings.webhook_url_for_source(post.source)
+        thread_id = channel_id if (webhook_url and is_secondary_thread) else None
         components = build_source_link_components(post)
         sent_ids: list[str] = []
         for idx, chunk in enumerate(chunks):
@@ -121,6 +124,8 @@ def deliver_post_to_channel(
                 allowed_mentions=mentions,
                 reply_to_message_id=sent_ids[0] if idx > 0 else None,
                 components=components if idx == 0 else None,
+                webhook_url=webhook_url,
+                thread_id=thread_id,
             )
             sent_ids.append(msg_id)
         return sent_ids
@@ -215,6 +220,7 @@ def run_source_cycle(
                         http_client,
                         settings,
                         allow_ping=allow_ping,
+                        is_secondary_thread=(item.target_channel_id != primary_channel_id),
                         dry_run=dry_run,
                     )
                 if not dry_run:
@@ -388,6 +394,7 @@ def run_source_cycle(
                             http_client,
                             settings,
                             allow_ping=_allow_secondary_ping(source_name, settings),
+                            is_secondary_thread=True,
                             dry_run=True,
                         )
                     sent_count += 1
@@ -408,6 +415,7 @@ def run_source_cycle(
                             http_client,
                             settings,
                             allow_ping=_allow_secondary_ping(source_name, settings),
+                            is_secondary_thread=True,
                             dry_run=False,
                         )
                         action = "Sent"

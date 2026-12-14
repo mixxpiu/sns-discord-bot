@@ -19,6 +19,7 @@ def _make_settings(tmp_path: Path) -> Settings:
         discord_bot_token="bot_token_1234567890",
         fans_target_channels="111",
         youtube_target_channels="111,222",
+        youtube_webhook_url=None,
         youtube_channel_ids="UCnUAyD4t2LkvW68YrDh7fDg,UCcSs_ahfAdcXif9ytpARdfQ",
         youtube_ping_role_id="1453373921134117026",
         youtube_ping_secondary_channels=False,

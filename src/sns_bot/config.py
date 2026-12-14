@@ -34,8 +34,9 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    discord_bot_token: str = Field(..., min_length=10)
+    discord_bot_token: str | None = None
     fans_target_channels: str = Field(..., min_length=1)
+    fans_webhook_url: str | None = None
 
     fans_group_id: str = "14"
     fans_group_code: str = "nmixx"
@@ -49,6 +50,7 @@ class Settings(BaseSettings):
     fans_refresh_threshold_seconds: int = 7200
 
     youtube_target_channels: str = ""
+    youtube_webhook_url: str | None = None
     youtube_channel_ids: str = "UCnUAyD4t2LkvW68YrDh7fDg,UCcSs_ahfAdcXif9ytpARdfQ"
     youtube_ping_role_id: str | None = None
     youtube_ping_secondary_channels: bool = False
@@ -59,6 +61,7 @@ class Settings(BaseSettings):
     youtube_upcoming_check_seconds: int = 60
 
     x_target_channels: str = ""
+    x_webhook_url: str | None = None
     x_list_id: str = ""
     x_auth_token: str | None = None
     x_session_path: Path = Path("data/x_session")
@@ -70,6 +73,7 @@ class Settings(BaseSettings):
     x_poll_jitter_seconds: int = 120
 
     ig_target_channels: str = ""
+    ig_webhook_url: str | None = None
     ig_usernames: str = "nmixx_official,jypjapan_nmixx"
     ig_session_path: Path = Path("data/ig_session.json")
     ig_session_id: str | None = None
@@ -219,3 +223,14 @@ class Settings(BaseSettings):
                 seen.add(uname)
                 result.append(uname)
         return result
+
+    def webhook_url_for_source(self, source: str) -> str | None:
+        """Return configured Discord Webhook URL for a source, if any."""
+        mapping = {
+            "fans": self.fans_webhook_url,
+            "youtube": self.youtube_webhook_url,
+            "x": self.x_webhook_url,
+            "ig": self.ig_webhook_url,
+        }
+        raw = mapping.get(source)
+        return raw.strip() if raw and raw.strip() else None

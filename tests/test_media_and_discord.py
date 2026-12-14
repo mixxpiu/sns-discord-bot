@@ -308,3 +308,32 @@ def test_build_source_link_components_and_send() -> None:
 
     sent_payload = json.loads(route.calls[0].request.content)
     assert sent_payload["components"] == comps
+
+
+@respx.mock
+def test_discord_client_webhook_primary_and_thread_without_bot_token() -> None:
+    import json
+
+    wh_url = "https://discord.com/api/webhooks/12345/secret_tok"
+    primary_route = respx.post(f"{wh_url}?wait=true&with_components=true").mock(
+        return_value=httpx.Response(200, json={"id": "wh_1"})
+    )
+    topic_route = respx.post(f"{wh_url}?wait=true&with_components=true&thread_id=999").mock(
+        return_value=httpx.Response(200, json={"id": "wh_2"})
+    )
+    comps = [{"type": 1, "components": [{"type": 2, "style": 5, "label": "X", "url": "https://x.com"}]}]
+
+    with httpx.Client() as client:
+        dc = DiscordClient(None, client)
+        mid1 = dc.send_message(
+            "111", "main msg", components=comps, webhook_url=wh_url, thread_id=None
+        )
+        mid2 = dc.send_message(
+            "999", "topic msg", components=comps, webhook_url=wh_url, thread_id="999"
+        )
+
+    assert mid1 == "wh_1"
+    assert mid2 == "wh_2"
+    assert "authorization" not in primary_route.calls[0].request.headers
+    assert "authorization" not in topic_route.calls[0].request.headers
+    assert json.loads(primary_route.calls[0].request.content)["components"] == comps
