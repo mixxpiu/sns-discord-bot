@@ -9,7 +9,9 @@ import signal
 import sys
 import threading
 import time
+from datetime import datetime, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import httpx
 
@@ -176,6 +178,33 @@ def _next_x_delay(base_interval: int, jitter: int) -> float:
     return random.uniform(low, high)
 
 
+def _is_quiet_hours(
+    settings: Settings, now_dt: datetime | None = None
+) -> tuple[bool, float]:
+    """Return (in_quiet_hours, seconds_until_quiet_ends) in configured timezone."""
+    start = settings.quiet_hours_start
+    end = settings.quiet_hours_end
+    if start is None or end is None or start == end:
+        return False, 0.0
+
+    tz = ZoneInfo(settings.quiet_hours_timezone)
+    local_now = now_dt.astimezone(tz) if now_dt else datetime.now(tz)
+    hour = local_now.hour
+
+    if start < end:
+        in_quiet = start <= hour < end
+    else:
+        in_quiet = hour >= start or hour < end
+
+    if not in_quiet:
+        return False, 0.0
+
+    wake = local_now.replace(hour=end, minute=0, second=0, microsecond=0)
+    if wake <= local_now:
+        wake += timedelta(days=1)
+    return True, max(1.0, (wake - local_now).total_seconds())
+
+
 def _cmd_start(args: argparse.Namespace, settings: Settings, db: Database) -> int:
     interval = max(10, args.interval or settings.poll_interval_seconds)
     yt_check_interval = max(15, settings.youtube_upcoming_check_seconds)
@@ -229,6 +258,18 @@ def _cmd_start(args: argparse.Namespace, settings: Settings, db: Database) -> in
         next_yt_check_at = 0.0
 
         while not stop_event.is_set():
+            in_quiet, sleep_until_wake = _is_quiet_hours(settings)
+            if in_quiet:
+                logger.info(
+                    "Quiet hours active (%02d:00-%02d:00 %s); pausing polling for %.0fs",
+                    settings.quiet_hours_start,
+                    settings.quiet_hours_end,
+                    settings.quiet_hours_timezone,
+                    sleep_until_wake,
+                )
+                stop_event.wait(timeout=sleep_until_wake)
+                continue
+
             now = time.monotonic()
             if now >= next_fans_at:
                 try:

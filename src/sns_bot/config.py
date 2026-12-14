@@ -84,6 +84,10 @@ class Settings(BaseSettings):
     retry_base_seconds: int = 60
     retry_max_attempts: int = 10
 
+    quiet_hours_timezone: str = "Asia/Seoul"
+    quiet_hours_start: int | None = 1
+    quiet_hours_end: int | None = 8
+
     @field_validator("log_level")
     @classmethod
     def _validate_log_level(cls, v: str) -> str:
