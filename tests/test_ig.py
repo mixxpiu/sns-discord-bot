@@ -123,5 +123,5 @@ def test_formatter_renders_ig_account_tag_and_member_roles() -> None:
         member_role_ids=["111", "222"],
         translated_text="Xin chào",
     )
-    expected = "<@&999> #NMIXX_OFFICIAL <@&111> <@&222>\n\n```\nXin chào\n```\n\u200b"
+    expected = "<@&999> <@&111> <@&222>\n\n```\nXin chào\n```\n\u200b"
     assert chunks[0].content == expected
