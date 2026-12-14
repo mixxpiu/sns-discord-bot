@@ -83,7 +83,7 @@ def test_formatter_truncates_long_text_without_post_url() -> None:
     assert len(chunks) == 1
     assert len(chunks[0].content) <= DISCORD_MAX_CONTENT
     assert chunks[0].content.startswith("```\n")
-    assert chunks[0].content.endswith("...\n```")
+    assert chunks[0].content.endswith("...\n```\n\u200b")
     assert "app.fans" not in chunks[0].content
 
 
@@ -124,7 +124,7 @@ def test_ping_role_id_formatting_and_allowed_mentions() -> None:
         ping_role_id="999000",
         member_role_id="888000",
     )
-    assert chunks[0].content == "<@&999000> <@&888000>\n\n```\nhi\n```"
+    assert chunks[0].content == "<@&999000> <@&888000>\n\n```\nhi\n```\n\u200b"
 
     route = respx.post(f"{DISCORD_API_BASE}/channels/111/messages").mock(
         return_value=httpx.Response(200, json={"id": "123"})
@@ -180,12 +180,12 @@ def test_gemini_translation_success_and_fallback(monkeypatch) -> None:
     translated_chunks = format_post_chunks(
         post, files=[], fallback_links=[], ping_role_id="999000", translated_text=ok
     )
-    assert translated_chunks[0].content == "<@&999000>\n\n```\nXin chào\n```"
+    assert translated_chunks[0].content == "<@&999000>\n\n```\nXin chào\n```\n\u200b"
 
     fallback_chunks = format_post_chunks(
         post, files=[], fallback_links=[], ping_role_id="999000", translated_text=fail
     )
-    assert fallback_chunks[0].content == "<@&999000>\n\n```\n안녕\n```"
+    assert fallback_chunks[0].content == "<@&999000>\n\n```\n안녕\n```\n\u200b"
 
 
 @respx.mock
