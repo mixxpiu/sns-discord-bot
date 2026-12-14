@@ -191,7 +191,7 @@ def test_gemini_translation_success_and_fallback(monkeypatch) -> None:
     with_media_chunks = format_post_chunks(
         post, files=[img_file], fallback_links=[], ping_role_id="999000", translated_text=ok
     )
-    assert with_media_chunks[0].content == "<@&999000>\n\nXin chào\n\u2800"
+    assert with_media_chunks[0].content == "<@&999000>\n\nXin chào"
 
 
 @respx.mock

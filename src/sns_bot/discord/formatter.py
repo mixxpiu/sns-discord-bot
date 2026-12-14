@@ -54,17 +54,10 @@ def _build_main_content(
         return role_tags[:DISCORD_MAX_CONTENT]
 
     wrap_youtube_link = post.source == "youtube" and bool(post.url)
-    needs_trailing_spacer = (not wrap_youtube_link) and (has_attachments or bool(extra))
     link_overhead = (len(post.url) + 4) if wrap_youtube_link else 0
-    spacer_overhead = 2 if needs_trailing_spacer else 0  # "\n\u2800"
 
     overhead_parts = [p for p in (role_tags, extra) if p]
-    overhead = (
-        sum(len(p) for p in overhead_parts)
-        + (len(overhead_parts) * 2)
-        + link_overhead
-        + spacer_overhead
-    )
+    overhead = sum(len(p) for p in overhead_parts) + (len(overhead_parts) * 2) + link_overhead
     available = max(0, DISCORD_MAX_CONTENT - overhead)
 
     if body:
@@ -76,8 +69,6 @@ def _build_main_content(
                 body = body[:-4] + "..."
         if wrap_youtube_link:
             body = f"[{body}]({post.url})"
-        elif needs_trailing_spacer:
-            body = f"{body}\n\u2800"
         parts.append(body)
     elif wrap_youtube_link:
         parts.append(f"[{post.url}]({post.url})")
