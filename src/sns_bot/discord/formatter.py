@@ -55,7 +55,7 @@ def _build_main_content(
     wrap_youtube_link = post.source == "youtube" and bool(post.url)
     wrap_code_block = not wrap_youtube_link
     link_overhead = (len(post.url) + 4) if wrap_youtube_link else 0
-    fence_overhead = 10 if wrap_code_block else 0  # "```\n" + "\n```\n\u200b"
+    fence_overhead = 10 if wrap_code_block else 0  # "```\n" + "\n```\n\u2800"
 
     overhead_parts = [p for p in (role_tags, extra) if p]
     overhead = (
@@ -78,7 +78,7 @@ def _build_main_content(
         if wrap_youtube_link:
             body = f"[{body}]({post.url})"
         else:
-            body = f"```\n{body}\n```\n\u200b"
+            body = f"```\n{body}\n```\n\u2800"
         parts.append(body)
     elif wrap_youtube_link:
         parts.append(f"[{post.url}]({post.url})")
