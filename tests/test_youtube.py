@@ -16,10 +16,9 @@ from sns_bot.storage.db import Database
 
 def _make_settings(tmp_path: Path) -> Settings:
     return Settings(
-        discord_bot_token="bot_token_1234567890",
         fans_target_channels="111",
         youtube_target_channels="111,222",
-        youtube_webhook_url=None,
+        youtube_webhook_url="https://discord.com/api/webhooks/yt_wh/tok",
         youtube_channel_ids="UCnUAyD4t2LkvW68YrDh7fDg,UCcSs_ahfAdcXif9ytpARdfQ",
         youtube_ping_role_id="1453373921134117026",
         youtube_ping_secondary_channels=False,
@@ -125,16 +124,17 @@ def test_youtube_upcoming_skips_then_sends_when_live_and_ignores_edits(tmp_path:
     respx.get("https://i.ytimg.com/vi/vid_live/hqdefault.jpg").mock(
         return_value=httpx.Response(200, content=b"JPEG", headers={"content-type": "image/jpeg"})
     )
-    primary_send = respx.post("https://discord.com/api/v10/channels/111/messages").mock(
+    wh = "https://discord.com/api/webhooks/yt_wh/tok"
+    primary_send = respx.post(f"{wh}?wait=true&with_components=true").mock(
         return_value=httpx.Response(200, json={"id": "msg_111"})
     )
-    topic_send = respx.post("https://discord.com/api/v10/channels/222/messages").mock(
+    topic_send = respx.post(f"{wh}?wait=true&with_components=true&thread_id=222").mock(
         return_value=httpx.Response(200, json={"id": "msg_222"})
     )
 
     try:
         with httpx.Client() as http_client:
-            discord_client = DiscordClient(settings.discord_bot_token, http_client)
+            discord_client = DiscordClient(http_client)
 
             # 1. Upcoming stream is skipped and queued in youtube_upcoming
             status1 = process_youtube_video_event(

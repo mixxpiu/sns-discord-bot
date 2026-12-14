@@ -122,41 +122,12 @@ def deliver_post_to_channel(
                 content=chunk.content,
                 files=chunk.files,
                 allowed_mentions=mentions,
-                reply_to_message_id=sent_ids[0] if idx > 0 else None,
                 components=components if idx == 0 else None,
                 webhook_url=webhook_url,
                 thread_id=thread_id,
             )
             sent_ids.append(msg_id)
         return sent_ids
-
-
-def _forward_messages_to_channel(
-    target_channel_id: str,
-    source_channel_id: str,
-    source_message_ids: list[str],
-    discord_client: DiscordClient,
-    dry_run: bool = False,
-) -> list[str]:
-    """Forward message IDs from primary channel to a secondary channel/thread."""
-    if dry_run:
-        logger.info(
-            "[DRY-RUN] Would forward %d msg(s) from %s -> %s",
-            len(source_message_ids),
-            source_channel_id,
-            target_channel_id,
-        )
-        return ["dry-run"]
-
-    forwarded_ids: list[str] = []
-    for mid in source_message_ids:
-        fwd_id = discord_client.forward_message(
-            target_channel_id=target_channel_id,
-            source_channel_id=source_channel_id,
-            source_message_id=mid,
-        )
-        forwarded_ids.append(fwd_id)
-    return forwarded_ids
 
 
 def run_source_cycle(
@@ -188,41 +159,19 @@ def run_source_cycle(
                     db.delete_retry(source_name, post.post_id, item.target_channel_id)
                 continue
             try:
-                primary_msg_ids = (
-                    db.get_posted_message_ids(source_name, post.post_id, primary_channel_id)
-                    if primary_channel_id
-                    else []
+                allow_ping = item.target_channel_id == primary_channel_id or (
+                    _allow_secondary_ping(source_name, settings)
                 )
-                use_forward = (
-                    source_name == "fans"
-                    and settings.fans_forward_secondary_channels
-                    and primary_channel_id is not None
-                    and item.target_channel_id != primary_channel_id
-                    and bool(primary_msg_ids)
+                msg_ids = deliver_post_to_channel(
+                    post,
+                    item.target_channel_id,
+                    discord_client,
+                    http_client,
+                    settings,
+                    allow_ping=allow_ping,
+                    is_secondary_thread=(item.target_channel_id != primary_channel_id),
+                    dry_run=dry_run,
                 )
-                if use_forward:
-                    assert primary_channel_id is not None
-                    msg_ids = _forward_messages_to_channel(
-                        item.target_channel_id,
-                        primary_channel_id,
-                        primary_msg_ids,
-                        discord_client,
-                        dry_run=dry_run,
-                    )
-                else:
-                    allow_ping = item.target_channel_id == primary_channel_id or (
-                        _allow_secondary_ping(source_name, settings)
-                    )
-                    msg_ids = deliver_post_to_channel(
-                        post,
-                        item.target_channel_id,
-                        discord_client,
-                        http_client,
-                        settings,
-                        allow_ping=allow_ping,
-                        is_secondary_thread=(item.target_channel_id != primary_channel_id),
-                        dry_run=dry_run,
-                    )
                 if not dry_run:
                     db.mark_posted(
                         source_name,
@@ -307,12 +256,6 @@ def run_source_cycle(
             if not pending_targets:
                 continue
 
-            primary_msg_ids = (
-                db.get_posted_message_ids(source_name, post.post_id, primary_channel_id)
-                if primary_channel_id
-                else []
-            )
-
             # Send to primary channel first (if pending)
             if primary_channel_id and primary_channel_id in pending_targets:
                 if dry_run:
@@ -324,7 +267,6 @@ def run_source_cycle(
                         settings,
                         dry_run=True,
                     )
-                    primary_msg_ids = ["dry-run"]
                     sent_count += 1
                 else:
                     try:
@@ -370,55 +312,35 @@ def run_source_cycle(
                             base_delay_seconds=settings.retry_base_seconds,
                         )
 
-            # Deliver to secondary channels (forward when primary succeeded, else direct/retry)
+            # Deliver to secondary channels / threads
             for cid in pending_targets:
                 if cid == primary_channel_id:
                     continue
-                use_forward = (
-                    source_name == "fans"
-                    and settings.fans_forward_secondary_channels
-                    and primary_channel_id is not None
-                    and bool(primary_msg_ids)
-                )
                 if dry_run:
-                    if use_forward:
-                        assert primary_channel_id is not None
-                        _forward_messages_to_channel(
-                            cid, primary_channel_id, primary_msg_ids, discord_client, dry_run=True
-                        )
-                    else:
-                        deliver_post_to_channel(
-                            post,
-                            cid,
-                            discord_client,
-                            http_client,
-                            settings,
-                            allow_ping=_allow_secondary_ping(source_name, settings),
-                            is_secondary_thread=True,
-                            dry_run=True,
-                        )
+                    deliver_post_to_channel(
+                        post,
+                        cid,
+                        discord_client,
+                        http_client,
+                        settings,
+                        allow_ping=_allow_secondary_ping(source_name, settings),
+                        is_secondary_thread=True,
+                        dry_run=True,
+                    )
                     sent_count += 1
                     continue
 
                 try:
-                    if use_forward:
-                        assert primary_channel_id is not None
-                        msg_ids = _forward_messages_to_channel(
-                            cid, primary_channel_id, primary_msg_ids, discord_client, dry_run=False
-                        )
-                        action = "Forwarded"
-                    else:
-                        msg_ids = deliver_post_to_channel(
-                            post,
-                            cid,
-                            discord_client,
-                            http_client,
-                            settings,
-                            allow_ping=_allow_secondary_ping(source_name, settings),
-                            is_secondary_thread=True,
-                            dry_run=False,
-                        )
-                        action = "Sent"
+                    msg_ids = deliver_post_to_channel(
+                        post,
+                        cid,
+                        discord_client,
+                        http_client,
+                        settings,
+                        allow_ping=_allow_secondary_ping(source_name, settings),
+                        is_secondary_thread=True,
+                        dry_run=False,
+                    )
                     db.mark_posted(
                         source_name,
                         post.post_id,
@@ -428,8 +350,7 @@ def run_source_cycle(
                     )
                     sent_count += 1
                     logger.info(
-                        "%s %s/%s (%s) -> channel %s (msgs=%s)",
-                        action,
+                        "Sent %s/%s (%s) -> channel %s (msgs=%s)",
                         source_name,
                         post.post_id,
                         post.author,

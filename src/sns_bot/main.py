@@ -108,9 +108,7 @@ def _run_fans_once(settings: Settings, db: Database, dry_run: bool) -> int:
     auth = FansAuthManager(db, settings)
     with httpx.Client(timeout=settings.http_timeout_seconds) as http_client:
         fans_client = FansClient(settings=settings, auth_manager=auth, http_client=http_client)
-        discord_client = DiscordClient(
-            bot_token=settings.discord_bot_token, http_client=http_client
-        )
+        discord_client = DiscordClient(http_client=http_client)
         try:
             summary = run_source_cycle(
                 source_adapter=fans_client,
@@ -143,9 +141,7 @@ def _run_x_once(settings: Settings, db: Database, dry_run: bool) -> int:
         return 0
     with httpx.Client(timeout=settings.http_timeout_seconds) as http_client:
         x_client = XClient(settings=settings)
-        discord_client = DiscordClient(
-            bot_token=settings.discord_bot_token, http_client=http_client
-        )
+        discord_client = DiscordClient(http_client=http_client)
         try:
             summary = run_source_cycle(
                 source_adapter=x_client,
@@ -178,9 +174,7 @@ def _run_ig_once(settings: Settings, db: Database, dry_run: bool) -> int:
         return 0
     with httpx.Client(timeout=settings.http_timeout_seconds) as http_client:
         ig_client = IGClient(settings=settings)
-        discord_client = DiscordClient(
-            bot_token=settings.discord_bot_token, http_client=http_client
-        )
+        discord_client = DiscordClient(http_client=http_client)
         try:
             summary = run_source_cycle(
                 source_adapter=ig_client,
@@ -361,10 +355,7 @@ def _cmd_start(args: argparse.Namespace, settings: Settings, db: Database) -> in
             if settings.youtube_target_channel_ids and now >= next_yt_check_at:
                 try:
                     with httpx.Client(timeout=settings.http_timeout_seconds) as http_client:
-                        discord_client = DiscordClient(
-                            bot_token=settings.discord_bot_token,
-                            http_client=http_client,
-                        )
+                        discord_client = DiscordClient(http_client=http_client)
                         check_pending_upcoming_and_retries(
                             settings=settings,
                             http_client=http_client,
@@ -409,10 +400,7 @@ def _cmd_youtube_serve(args: argparse.Namespace, settings: Settings) -> int:
 
 def _cmd_test_youtube(args: argparse.Namespace, settings: Settings, db: Database) -> int:
     with httpx.Client(timeout=settings.http_timeout_seconds) as http_client:
-        discord_client = DiscordClient(
-            bot_token=settings.discord_bot_token,
-            http_client=http_client,
-        )
+        discord_client = DiscordClient(http_client=http_client)
         status = process_youtube_video_event(
             video_id=args.video_id,
             settings=settings,
@@ -430,9 +418,7 @@ def _cmd_test_discord(args: argparse.Namespace, settings: Settings) -> int:
     primary = targets[0] if targets else None
     webhook_url = settings.webhook_url_for_source("fans")
     with httpx.Client(timeout=settings.http_timeout_seconds) as http_client:
-        discord_client = DiscordClient(
-            bot_token=settings.discord_bot_token, http_client=http_client
-        )
+        discord_client = DiscordClient(http_client=http_client)
         for cid in targets:
             msg_id = discord_client.send_message(
                 channel_id=cid,
@@ -512,7 +498,6 @@ def main(argv: list[str] | None = None) -> int:
     secrets = [
         s
         for s in (
-            settings.discord_bot_token,
             settings.fans_webhook_url,
             settings.youtube_webhook_url,
             settings.x_webhook_url,

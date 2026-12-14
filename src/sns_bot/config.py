@@ -34,7 +34,6 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    discord_bot_token: str | None = None
     fans_target_channels: str = Field(..., min_length=1)
     fans_webhook_url: str | None = None
 
@@ -43,7 +42,6 @@ class Settings(BaseSettings):
     fans_category: str = "ARTIST"
     fans_ping_role_id: str | None = None
     fans_member_role_ids: str = ""
-    fans_forward_secondary_channels: bool = False
     fans_ping_secondary_channels: bool = False
     fans_client_version: str = "2.2649.3"
     fans_language: str = "en"

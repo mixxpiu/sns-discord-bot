@@ -6,7 +6,7 @@ import httpx
 import respx
 
 from sns_bot.config import Settings
-from sns_bot.discord.client import DISCORD_API_BASE, DiscordClient
+from sns_bot.discord.client import DiscordClient
 from sns_bot.discord.formatter import DISCORD_MAX_CONTENT, format_post_chunks
 from sns_bot.media import prepare_media_for_post
 from sns_bot.models import MediaItem, MediaType, Post
@@ -15,7 +15,6 @@ from sns_bot.models import MediaItem, MediaType, Post
 def _make_settings(tmp_path: Path) -> Settings:
     return Settings(
         _env_file=None,
-        discord_bot_token="test_token_1234567890",
         fans_target_channels="111",
         image_max_bytes=100,  # small thresholds for unit testing
         video_max_bytes=50,
@@ -90,7 +89,8 @@ def test_formatter_truncates_long_text_without_post_url() -> None:
 @respx.mock
 def test_discord_client_retries_on_429(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setattr("sns_bot.discord.client.time.sleep", lambda _: None)
-    route = respx.post(f"{DISCORD_API_BASE}/channels/111/messages").mock(
+    wh = "https://discord.com/api/webhooks/111/tok"
+    route = respx.post(f"{wh}?wait=true&with_components=true").mock(
         side_effect=[
             httpx.Response(429, json={"retry_after": 0.1}),
             httpx.Response(200, json={"id": "999888"}),
@@ -98,8 +98,8 @@ def test_discord_client_retries_on_429(tmp_path: Path, monkeypatch) -> None:
     )
 
     with httpx.Client() as client:
-        dc = DiscordClient("bot-tok", client)
-        msg_id = dc.send_message("111", "hello")
+        dc = DiscordClient(client)
+        msg_id = dc.send_message("111", "hello", webhook_url=wh)
 
     assert msg_id == "999888"
     assert route.call_count == 2
@@ -126,15 +126,17 @@ def test_ping_role_id_formatting_and_allowed_mentions() -> None:
     )
     assert chunks[0].content == "<@&999000> <@&888000>\n\nhi\n```".replace("\nhi", "\n```\nhi")
 
-    route = respx.post(f"{DISCORD_API_BASE}/channels/111/messages").mock(
+    wh = "https://discord.com/api/webhooks/111/tok"
+    route = respx.post(f"{wh}?wait=true&with_components=true").mock(
         return_value=httpx.Response(200, json={"id": "123"})
     )
     with httpx.Client() as client:
-        dc = DiscordClient("bot-tok", client)
+        dc = DiscordClient(client)
         dc.send_message(
             "111",
             chunks[0].content,
             allowed_mentions={"roles": ["999000"]},
+            webhook_url=wh,
         )
     sent_payload = json.loads(route.calls[0].request.content)
     assert sent_payload["allowed_mentions"] == {"roles": ["999000"]}
@@ -218,41 +220,15 @@ def test_split_over_10_files_and_reply_reference(tmp_path: Path) -> None:
     assert len(chunks[1].files) == 5
     assert chunks[1].content == ""
 
-    route = respx.post(f"{DISCORD_API_BASE}/channels/111/messages").mock(
+    wh = "https://discord.com/api/webhooks/111/tok"
+    route = respx.post(f"{wh}?wait=true&with_components=true").mock(
         return_value=httpx.Response(200, json={"id": "msg_b"})
     )
     with httpx.Client() as client:
-        dc = DiscordClient("bot-tok", client)
-        dc.send_message(
-            "111",
-            chunks[1].content,
-            reply_to_message_id="msg_a",
-        )
-    sent_payload = json.loads(route.calls[0].request.content)
-    assert sent_payload["message_reference"] == {
-        "message_id": "msg_a",
-        "fail_if_not_exists": False,
-    }
-
-
-@respx.mock
-def test_discord_client_forward_message() -> None:
-    import json
-
-    route = respx.post(f"{DISCORD_API_BASE}/channels/222/messages").mock(
-        return_value=httpx.Response(200, json={"id": "fwd_1"})
-    )
-    with httpx.Client() as client:
-        dc = DiscordClient("bot-tok", client)
-        fwd_id = dc.forward_message("222", "111", "msg_a")
-
-    assert fwd_id == "fwd_1"
-    sent_payload = json.loads(route.calls[0].request.content)
-    assert sent_payload["message_reference"] == {
-        "type": 1,
-        "message_id": "msg_a",
-        "channel_id": "111",
-    }
+        dc = DiscordClient(client)
+        msg_id = dc.send_message("111", chunks[1].content, webhook_url=wh)
+    assert msg_id == "msg_b"
+    assert json.loads(route.calls[0].request.content) == {}
 
 
 @respx.mock
@@ -290,7 +266,8 @@ def test_build_source_link_components_and_send() -> None:
             }
         ]
 
-    route = respx.post(f"{DISCORD_API_BASE}/channels/111/messages").mock(
+    wh = "https://discord.com/api/webhooks/yt/tok"
+    route = respx.post(f"{wh}?wait=true&with_components=true").mock(
         return_value=httpx.Response(200, json={"id": "btn_1"})
     )
     yt_post = Post(
@@ -303,15 +280,15 @@ def test_build_source_link_components_and_send() -> None:
     )
     comps = build_source_link_components(yt_post)
     with httpx.Client() as client:
-        dc = DiscordClient("bot-tok", client)
-        dc.send_message("111", "hello", components=comps)
+        dc = DiscordClient(client)
+        dc.send_message("111", "hello", components=comps, webhook_url=wh)
 
     sent_payload = json.loads(route.calls[0].request.content)
     assert sent_payload["components"] == comps
 
 
 @respx.mock
-def test_discord_client_webhook_primary_and_thread_without_bot_token() -> None:
+def test_discord_client_webhook_primary_and_thread() -> None:
     import json
 
     wh_url = "https://discord.com/api/webhooks/12345/secret_tok"
@@ -324,7 +301,7 @@ def test_discord_client_webhook_primary_and_thread_without_bot_token() -> None:
     comps = [{"type": 1, "components": [{"type": 2, "style": 5, "label": "X", "url": "https://x.com"}]}]
 
     with httpx.Client() as client:
-        dc = DiscordClient(None, client)
+        dc = DiscordClient(client)
         mid1 = dc.send_message(
             "111", "main msg", components=comps, webhook_url=wh_url, thread_id=None
         )
@@ -334,6 +311,5 @@ def test_discord_client_webhook_primary_and_thread_without_bot_token() -> None:
 
     assert mid1 == "wh_1"
     assert mid2 == "wh_2"
-    assert "authorization" not in primary_route.calls[0].request.headers
-    assert "authorization" not in topic_route.calls[0].request.headers
     assert json.loads(primary_route.calls[0].request.content)["components"] == comps
+    assert json.loads(topic_route.calls[0].request.content)["components"] == comps

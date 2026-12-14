@@ -85,7 +85,6 @@ def test_quiet_hours_kst() -> None:
     from sns_bot.main import _is_quiet_hours
 
     settings = Settings(
-        discord_bot_token="bot_token_1234567890",
         fans_target_channels="111",
         quiet_hours_timezone="Asia/Seoul",
         quiet_hours_start=1,

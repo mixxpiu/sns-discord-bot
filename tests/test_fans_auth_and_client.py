@@ -22,7 +22,6 @@ def _make_jwt(exp_delta_seconds: int) -> str:
 def _make_settings(tmp_path: Path) -> Settings:
     return Settings(
         _env_file=None,
-        discord_bot_token="test_token_1234567890",
         fans_target_channels="111,222",
         db_path=tmp_path / "bot.db",
         log_dir=tmp_path / "logs",

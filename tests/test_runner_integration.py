@@ -8,7 +8,7 @@ import jwt
 import respx
 
 from sns_bot.config import Settings
-from sns_bot.discord.client import DISCORD_API_BASE, DiscordClient
+from sns_bot.discord.client import DiscordClient
 from sns_bot.runner import run_source_cycle
 from sns_bot.sources.fans.auth import FansAuthManager
 from sns_bot.sources.fans.client import GRAPHQL_URL, FansClient
@@ -24,8 +24,8 @@ def _make_jwt() -> str:
 def test_end_to_end_baseline_then_partial_failure_then_retry(tmp_path: Path) -> None:
     settings = Settings(
         _env_file=None,
-        discord_bot_token="test_token_1234567890",
         fans_target_channels="111,222",
+        fans_webhook_url="https://discord.com/api/webhooks/fans_wh/tok",
         retry_base_seconds=0,  # immediate retry in test
         db_path=tmp_path / "bot.db",
         log_dir=tmp_path / "logs",
@@ -81,11 +81,12 @@ def test_end_to_end_baseline_then_partial_failure_then_retry(tmp_path: Path) -> 
         ]
     )
 
-    chan1 = respx.post(f"{DISCORD_API_BASE}/channels/111/messages").mock(
+    wh = "https://discord.com/api/webhooks/fans_wh/tok"
+    chan1 = respx.post(f"{wh}?wait=true&with_components=true").mock(
         return_value=httpx.Response(200, json={"id": "m1"})
     )
     # Channel 222 fails on cycle 2 (403), succeeds on cycle 3
-    chan2 = respx.post(f"{DISCORD_API_BASE}/channels/222/messages").mock(
+    chan2 = respx.post(f"{wh}?wait=true&with_components=true&thread_id=222").mock(
         side_effect=[
             httpx.Response(403, json={"message": "Missing Permissions"}),
             httpx.Response(200, json={"id": "m2"}),
@@ -94,7 +95,7 @@ def test_end_to_end_baseline_then_partial_failure_then_retry(tmp_path: Path) -> 
 
     with httpx.Client() as http:
         fans = FansClient(settings, auth, http)
-        dc = DiscordClient(settings.discord_bot_token, http)
+        dc = DiscordClient(http)
 
         # Cycle 1: baseline only, 0 Discord messages
         s1 = run_source_cycle(fans, db, dc, settings.fans_target_channel_ids, http, settings)
@@ -119,11 +120,8 @@ def test_end_to_end_baseline_then_partial_failure_then_retry(tmp_path: Path) -> 
         assert db.is_posted("fans", "11", "222") is True
 
         # Cycle 4: switching to new target channels does NOT backfill old known posts
-        chan3 = respx.post(f"{DISCORD_API_BASE}/channels/333/messages").mock(
-            return_value=httpx.Response(200, json={"id": "m3"})
-        )
         s4 = run_source_cycle(fans, db, dc, ["333"], http, settings)
         assert s4.sent_count == 0
-        assert chan3.call_count == 0
+        assert chan1.call_count == 1
 
     db.close()

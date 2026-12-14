@@ -1,4 +1,4 @@
-"""Discord Bot REST API v10 client (no Gateway WebSocket required)."""
+"""Discord Webhook REST client."""
 
 import json
 import logging
@@ -12,44 +12,29 @@ import httpx
 
 logger = logging.getLogger(__name__)
 
-DISCORD_API_BASE = "https://discord.com/api/v10"
-
 
 class DiscordPermanentError(RuntimeError):
-    """Non-transient Discord error (invalid token, missing permissions, unknown channel)."""
+    """Non-transient Discord error (invalid webhook, unknown thread, bad payload)."""
 
 
 class DiscordClient:
-    """Sends messages and media attachments using a Discord Webhook URL or Bot Token."""
+    """Sends messages and media attachments using Discord Webhook URLs."""
 
-    def __init__(self, bot_token: str | None, http_client: httpx.Client) -> None:
-        self.bot_token = bot_token.strip() if bot_token and bot_token.strip() else None
+    def __init__(self, http_client: httpx.Client) -> None:
         self.http_client = http_client
-
-    def _headers(self) -> dict[str, str]:
-        if not self.bot_token:
-            raise DiscordPermanentError("DISCORD_BOT_TOKEN is not configured")
-        return {
-            "Authorization": f"Bot {self.bot_token}",
-        }
 
     def _send_payload(
         self,
         url: str,
-        headers: dict[str, str],
         target_label: str,
         payload: dict[str, Any],
         attachments: list[Path],
         max_attempts: int = 4,
     ) -> str:
-        """Send JSON or multipart payload to a Discord endpoint with retry on 429/5xx."""
+        """Send JSON or multipart payload to a Discord webhook with retry on 429/5xx."""
         for attempt in range(1, max_attempts + 1):
             if not attachments:
-                resp = self.http_client.post(
-                    url,
-                    headers=headers,
-                    json=payload,
-                )
+                resp = self.http_client.post(url, json=payload)
             else:
                 with ExitStack() as stack:
                     multipart_files = []
@@ -58,7 +43,6 @@ class DiscordClient:
                         multipart_files.append((f"files[{idx}]", (path.name, fh)))
                     resp = self.http_client.post(
                         url,
-                        headers=headers,
                         data={"payload_json": json.dumps(payload)},
                         files=multipart_files,
                     )
@@ -107,13 +91,15 @@ class DiscordClient:
         content: str,
         files: list[Path] | None = None,
         allowed_mentions: dict[str, Any] | None = None,
-        reply_to_message_id: str | None = None,
         components: list[dict[str, Any]] | None = None,
         webhook_url: str | None = None,
         thread_id: str | None = None,
         max_attempts: int = 4,
     ) -> str:
-        """Post a message (with optional files) via Discord Webhook or Bot Token."""
+        """Post a message (with optional files and components) via Discord Webhook."""
+        if not webhook_url:
+            raise DiscordPermanentError(f"Webhook URL is not configured for target {channel_id}")
+
         attachments = files or []
         payload: dict[str, Any] = {}
         if content:
@@ -123,73 +109,28 @@ class DiscordClient:
         if components:
             payload["components"] = components
 
-        if webhook_url:
-            params: dict[str, str] = {"wait": "true", "with_components": "true"}
-            if thread_id:
-                params["thread_id"] = thread_id
-            sep = "&" if "?" in webhook_url else "?"
-            url = f"{webhook_url}{sep}{urlencode(params)}"
-            label = (
-                f"webhook(thread={thread_id})"
-                if thread_id
-                else f"webhook(channel={channel_id})"
-            )
-            return self._send_payload(
-                url, {}, label, payload, attachments, max_attempts=max_attempts
-            )
-
-        if reply_to_message_id is not None:
-            payload["message_reference"] = {
-                "message_id": reply_to_message_id,
-                "fail_if_not_exists": False,
-            }
-        url = f"{DISCORD_API_BASE}/channels/{channel_id}/messages"
-        return self._send_payload(
-            url,
-            self._headers(),
-            f"channel {channel_id}",
-            payload,
-            attachments,
-            max_attempts=max_attempts,
+        params: dict[str, str] = {"wait": "true", "with_components": "true"}
+        if thread_id:
+            params["thread_id"] = thread_id
+        sep = "&" if "?" in webhook_url else "?"
+        url = f"{webhook_url}{sep}{urlencode(params)}"
+        label = (
+            f"webhook(thread={thread_id})"
+            if thread_id
+            else f"webhook(channel={channel_id})"
         )
-
-    def forward_message(
-        self,
-        target_channel_id: str,
-        source_channel_id: str,
-        source_message_id: str,
-        max_attempts: int = 4,
-    ) -> str:
-        """Forward an existing Discord message (type=1) to another channel or thread."""
-        payload: dict[str, Any] = {
-            "message_reference": {
-                "type": 1,
-                "message_id": source_message_id,
-                "channel_id": source_channel_id,
-            }
-        }
-        url = f"{DISCORD_API_BASE}/channels/{target_channel_id}/messages"
-        return self._send_payload(
-            url,
-            self._headers(),
-            f"channel {target_channel_id}",
-            payload,
-            [],
-            max_attempts=max_attempts,
-        )
+        return self._send_payload(url, label, payload, attachments, max_attempts=max_attempts)
 
     @staticmethod
     def _extract_retry_after(resp: httpx.Response) -> float:
-        try:
-            body = resp.json()
-            if "retry_after" in body:
-                return float(body["retry_after"]) + 0.25
-        except Exception:
-            pass
-        header_val = resp.headers.get("retry-after")
+        header_val = resp.headers.get("Retry-After")
         if header_val:
             try:
-                return float(header_val) + 0.25
+                return max(0.5, float(header_val))
             except ValueError:
                 pass
-        return 2.0
+        try:
+            body = resp.json()
+            return max(0.5, float(body.get("retry_after", 2.0)))
+        except Exception:
+            return 2.0

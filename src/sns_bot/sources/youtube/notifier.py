@@ -207,10 +207,7 @@ def _handle_ytnoti_video_sync(video: Video, settings: Settings, dry_run: bool = 
     db = Database(settings.db_path)
     try:
         with httpx.Client(timeout=settings.http_timeout_seconds) as http_client:
-            discord_client = DiscordClient(
-                bot_token=settings.discord_bot_token,
-                http_client=http_client,
-            )
+            discord_client = DiscordClient(http_client=http_client)
             published_at = str(video.timestamp.published) if video.timestamp else ""
             process_youtube_video_event(
                 video_id=video.id,

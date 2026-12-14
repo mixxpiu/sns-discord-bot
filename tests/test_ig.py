@@ -81,7 +81,6 @@ def test_ig_client_skips_old_pinned_posts_after_baseline(tmp_path: Path) -> None
     session_file = tmp_path / "ig_session.json"
     session_file.write_text("{}", encoding="utf-8")
     settings = Settings(
-        discord_bot_token="bot_token_1234567890",
         fans_target_channels="111",
         ig_target_channels="111,222",
         ig_usernames="nmixx_official",
