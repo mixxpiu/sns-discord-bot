@@ -7,7 +7,7 @@ from enum import StrEnum
 import httpx
 from pydantic import BaseModel
 
-from sns_bot.models import Post
+from sns_bot.models import MediaItem, MediaType, Post
 
 SOURCE_NAME = "youtube"
 
@@ -37,6 +37,7 @@ class YouTubeVideoInfo(BaseModel):
     channel_name: str
     channel_id: str
     url: str
+    thumbnail_url: str | None = None
     published_at: str
     kind: YouTubeVideoKind
 
@@ -102,12 +103,20 @@ def inspect_youtube_video(
         else f"https://www.youtube.com/watch?v={video_id}"
     )
 
+    thumbnails = vd.get("thumbnail", {}).get("thumbnails") or []
+    thumb_url = (
+        str(thumbnails[-1]["url"])
+        if thumbnails and isinstance(thumbnails[-1], dict) and thumbnails[-1].get("url")
+        else f"https://i.ytimg.com/vi/{video_id}/hqdefault.jpg"
+    )
+
     return YouTubeVideoInfo(
         video_id=video_id,
         title=vd.get("title") or fallback_title,
         channel_name=vd.get("author") or fallback_channel_name,
         channel_id=vd.get("channelId") or fallback_channel_id,
         url=url,
+        thumbnail_url=thumb_url,
         published_at=mf.get("publishDate") or mf.get("uploadDate") or fallback_published_at,
         kind=kind,
     )
@@ -115,6 +124,17 @@ def inspect_youtube_video(
 
 def to_post(info: YouTubeVideoInfo) -> Post:
     """Convert classified YouTube metadata into a normalized Post."""
+    media = (
+        [
+            MediaItem(
+                media_type=MediaType.IMAGE,
+                url=info.thumbnail_url,
+                thumbnail_url=info.thumbnail_url,
+            )
+        ]
+        if info.thumbnail_url
+        else []
+    )
     return Post(
         source=SOURCE_NAME,
         post_id=info.video_id,
@@ -124,5 +144,5 @@ def to_post(info: YouTubeVideoInfo) -> Post:
         url=info.url,
         published_at=info.published_at,
         is_premium=False,
-        media=[],
+        media=media,
     )

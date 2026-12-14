@@ -81,25 +81,14 @@ def _build_main_content(
     if not body and not extra:
         return role_tags[:DISCORD_MAX_CONTENT]
 
-    wrap_youtube_link = post.source == "youtube" and bool(post.url)
-    link_overhead = (len(post.url) + 4) if wrap_youtube_link else 0
-
     overhead_parts = [p for p in (role_tags, extra) if p]
-    overhead = sum(len(p) for p in overhead_parts) + (len(overhead_parts) * 2) + link_overhead
+    overhead = sum(len(p) for p in overhead_parts) + (len(overhead_parts) * 2)
     available = max(0, DISCORD_MAX_CONTENT - overhead)
 
     if body:
-        if wrap_youtube_link:
-            body = body.replace("[", "\\[").replace("]", "\\]")
         if len(body) > available:
             body = body[: max(0, available - 3)].rstrip() + "..."
-            if wrap_youtube_link and body.endswith("\\..."):
-                body = body[:-4] + "..."
-        if wrap_youtube_link:
-            body = f"[{body}]({post.url})"
         parts.append(body)
-    elif wrap_youtube_link:
-        parts.append(f"[{post.url}]({post.url})")
 
     if extra:
         parts.append(extra)

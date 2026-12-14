@@ -116,6 +116,14 @@ def test_youtube_upcoming_skips_then_sends_when_live_and_ignores_edits(tmp_path:
             json={"candidates": [{"content": {"parts": [{"text": "Đang phát trực tiếp!"}]}}]},
         )
     )
+    respx.head("https://i.ytimg.com/vi/vid_live/hqdefault.jpg").mock(
+        return_value=httpx.Response(
+            200, headers={"content-length": "4", "content-type": "image/jpeg"}
+        )
+    )
+    respx.get("https://i.ytimg.com/vi/vid_live/hqdefault.jpg").mock(
+        return_value=httpx.Response(200, content=b"JPEG", headers={"content-type": "image/jpeg"})
+    )
     primary_send = respx.post("https://discord.com/api/v10/channels/111/messages").mock(
         return_value=httpx.Response(200, json={"id": "msg_111"})
     )
@@ -145,14 +153,20 @@ def test_youtube_upcoming_skips_then_sends_when_live_and_ignores_edits(tmp_path:
             assert primary_send.call_count == 1
             assert topic_send.call_count == 1
 
-            p_payload = json.loads(primary_send.calls[0].request.content.decode("utf-8"))
-            t_payload = json.loads(topic_send.calls[0].request.content.decode("utf-8"))
+            import re
+
+            raw_p = primary_send.calls[0].request.content.decode("utf-8", errors="ignore")
+            raw_t = topic_send.calls[0].request.content.decode("utf-8", errors="ignore")
+            m_p = re.search(r'name="payload_json"\r\n\r\n(\{.*?\})\r\n--', raw_p)
+            m_t = re.search(r'name="payload_json"\r\n\r\n(\{.*?\})\r\n--', raw_t)
+            assert m_p and m_t
+            p_payload = json.loads(m_p.group(1))
+            t_payload = json.loads(m_t.group(1))
+            assert p_payload["content"] == "<@&1453373921134117026>\n\nĐang phát trực tiếp!"
             assert p_payload["allowed_mentions"] == {"roles": ["1453373921134117026"]}
             assert t_payload["allowed_mentions"] == {"parse": [], "replied_user": False}
-            assert "<@&1453373921134117026>" in p_payload["content"]
-            expected_link = "[Đang phát trực tiếp!](https://www.youtube.com/watch?v=vid_live)"
-            assert expected_link in p_payload["content"]
-            assert "-# (Dịch bởi AI)" not in p_payload["content"]
+            assert p_payload["components"][0]["components"][0]["label"] == "Xem trên YouTube"
+            assert "0_hqdefault.jpg" in raw_p
 
             # 3. Subsequent edit event on already-posted video is ignored without hitting YouTube
             calls_before = watch_route.call_count
