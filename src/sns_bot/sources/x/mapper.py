@@ -6,25 +6,10 @@ from typing import Any
 from urllib.parse import urlparse
 
 from sns_bot.models import MediaItem, MediaType, Post
+from sns_bot.sources.text_utils import extract_member_codes, strip_hashtags
 
 SOURCE_NAME = "x"
 
-_MEMBER_HASHTAG_ALIASES: dict[str, str] = {
-    "lily": "lily",
-    "릴리": "lily",
-    "haewon": "haewon",
-    "해원": "haewon",
-    "sullyoon": "sullyoon",
-    "설윤": "sullyoon",
-    "bae": "bae",
-    "배이": "bae",
-    "jiwoo": "jiwoo",
-    "지우": "jiwoo",
-    "kyujin": "kyujin",
-    "규진": "kyujin",
-}
-
-_HASHTAG_RE = re.compile(r"(?<!\S)#([^\s#]+)")
 _URL_RE = re.compile(r"https?://[^\s<>\"']+")
 _IGNORED_LINK_HOSTS = (
     "youtube.com",
@@ -39,31 +24,6 @@ def _is_ignored_external_url(url: str) -> bool:
     except ValueError:
         return False
     return any(host == domain or host.endswith(f".{domain}") for domain in _IGNORED_LINK_HOSTS)
-
-
-def _extract_member_codes(text: str) -> list[str]:
-    codes: list[str] = []
-    for match in _HASHTAG_RE.finditer(text):
-        tag = match.group(1).strip().rstrip(".,!?:;\"'()[]{}").lower()
-        code = _MEMBER_HASHTAG_ALIASES.get(tag)
-        if code and code not in codes:
-            codes.append(code)
-    return codes
-
-
-def _strip_hashtags(text: str) -> str:
-    cleaned = _HASHTAG_RE.sub("", text)
-    lines = [re.sub(r"[ \t]{2,}", " ", line).strip() for line in cleaned.splitlines()]
-    # Drop empty lines created by hashtag-only lines while keeping intentional paragraph breaks
-    compact: list[str] = []
-    for line in lines:
-        if line:
-            compact.append(line)
-        elif compact and compact[-1] != "":
-            compact.append("")
-    while compact and compact[-1] == "":
-        compact.pop()
-    return "\n".join(compact)
 
 
 def _pick_best_mp4_url(media: Any) -> str | None:
@@ -159,8 +119,8 @@ def tweet_to_post(tweet: Any) -> Post | None:
     username = str(getattr(author_obj, "username", "") or "")
     author_name = str(getattr(author_obj, "name", "") or username or "X")
 
-    member_codes = _extract_member_codes(raw_text)
-    clean_text = _strip_hashtags(raw_text)
+    member_codes = extract_member_codes(raw_text)
+    clean_text = strip_hashtags(raw_text)
 
     tweet_id = str(getattr(tweet, "id", ""))
     tweet_url = str(getattr(tweet, "url", "") or f"https://x.com/{username}/status/{tweet_id}")

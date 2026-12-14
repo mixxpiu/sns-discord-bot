@@ -22,6 +22,8 @@ from sns_bot.runner import run_source_cycle
 from sns_bot.sources.fans.auth import SOURCE_NAME as FANS_SOURCE
 from sns_bot.sources.fans.auth import FansAuthExpiredError, FansAuthManager
 from sns_bot.sources.fans.client import FansClient
+from sns_bot.sources.ig.client import IGAuthError, IGClient
+from sns_bot.sources.ig.mapper import SOURCE_NAME as IG_SOURCE
 from sns_bot.sources.x.client import XAuthError, XClient
 from sns_bot.sources.x.mapper import SOURCE_NAME as X_SOURCE
 from sns_bot.sources.youtube.notifier import (
@@ -80,6 +82,12 @@ def _cmd_status(settings: Settings, db: Database) -> int:
         print(f"X list ID       : {settings.x_resolved_list_id}")
         print(f"X baseline ready: {x_baseline}")
         print(f"X due retries   : {len(x_due)}")
+    if settings.ig_tracked_usernames:
+        ig_baseline = db.is_baseline_initialized(IG_SOURCE)
+        ig_due = db.get_due_retries(IG_SOURCE, max_attempts=settings.retry_max_attempts)
+        print(f"IG usernames    : {settings.ig_tracked_usernames}")
+        print(f"IG baseline ready: {ig_baseline}")
+        print(f"IG due retries  : {len(ig_due)}")
     return 0
 
 
@@ -89,6 +97,11 @@ def _is_x_enabled(settings: Settings) -> bool:
         or settings.x_session_path.with_suffix(".tw_session").exists()
     )
     return bool(settings.x_target_channel_ids and settings.x_resolved_list_id and has_auth)
+
+
+def _is_ig_enabled(settings: Settings) -> bool:
+    has_auth = bool(settings.ig_session_id) or settings.ig_session_path.exists()
+    return bool(settings.ig_target_channel_ids and settings.ig_tracked_usernames and has_auth)
 
 
 def _run_fans_once(settings: Settings, db: Database, dry_run: bool) -> int:
@@ -159,6 +172,41 @@ def _run_x_once(settings: Settings, db: Database, dry_run: bool) -> int:
             return 2
 
 
+def _run_ig_once(settings: Settings, db: Database, dry_run: bool) -> int:
+    if not _is_ig_enabled(settings):
+        logger.warning("IG source is not configured; skipping IG cycle")
+        return 0
+    with httpx.Client(timeout=settings.http_timeout_seconds) as http_client:
+        ig_client = IGClient(settings=settings)
+        discord_client = DiscordClient(
+            bot_token=settings.discord_bot_token, http_client=http_client
+        )
+        try:
+            summary = run_source_cycle(
+                source_adapter=ig_client,
+                db=db,
+                discord_client=discord_client,
+                target_channel_ids=settings.ig_target_channel_ids,
+                http_client=http_client,
+                settings=settings,
+                dry_run=dry_run,
+            )
+            logger.info(
+                "Cycle finished: source=%s fetched=%d sent=%d retried=%d "
+                "failed=%d baseline_created=%s",
+                summary.source,
+                summary.fetched_count,
+                summary.sent_count,
+                summary.retried_count,
+                summary.failed_count,
+                summary.baseline_created,
+            )
+            return 0
+        except IGAuthError as exc:
+            logger.critical("IG auth error: %s", exc)
+            return 2
+
+
 def _cmd_run(args: argparse.Namespace, settings: Settings, db: Database) -> int:
     source = getattr(args, "source", "all")
     rc = 0
@@ -166,6 +214,8 @@ def _cmd_run(args: argparse.Namespace, settings: Settings, db: Database) -> int:
         rc = max(rc, _run_fans_once(settings, db, args.dry_run))
     if source in ("all", "x") and (source == "x" or _is_x_enabled(settings)):
         rc = max(rc, _run_x_once(settings, db, args.dry_run))
+    if source in ("all", "ig") and (source == "ig" or _is_ig_enabled(settings)):
+        rc = max(rc, _run_ig_once(settings, db, args.dry_run))
     return rc
 
 
@@ -253,8 +303,20 @@ def _cmd_start(args: argparse.Namespace, settings: Settings, db: Database) -> in
                 settings.x_resolved_list_id,
             )
 
+        ig_interval = max(60, settings.ig_poll_interval_seconds)
+        ig_jitter = max(0, settings.ig_poll_jitter_seconds)
+        ig_enabled = _is_ig_enabled(settings)
+        if ig_enabled:
+            logger.info(
+                "IG polling enabled (interval=%ds +/- %ds, accounts=%s)",
+                ig_interval,
+                ig_jitter,
+                settings.ig_tracked_usernames,
+            )
+
         next_fans_at = 0.0
         next_x_at = 0.0
+        next_ig_at = 0.0
         next_yt_check_at = 0.0
 
         while not stop_event.is_set():
@@ -287,6 +349,15 @@ def _cmd_start(args: argparse.Namespace, settings: Settings, db: Database) -> in
                 logger.debug("Next X poll scheduled in %.1fs", delay)
                 next_x_at = time.monotonic() + delay
 
+            if ig_enabled and now >= next_ig_at:
+                try:
+                    _run_ig_once(settings, db, args.dry_run)
+                except Exception as exc:
+                    logger.error("Unhandled error in scheduled IG cycle: %s", exc)
+                ig_delay = _next_x_delay(ig_interval, ig_jitter)
+                logger.debug("Next IG poll scheduled in %.1fs", ig_delay)
+                next_ig_at = time.monotonic() + ig_delay
+
             if settings.youtube_target_channel_ids and now >= next_yt_check_at:
                 try:
                     with httpx.Client(timeout=settings.http_timeout_seconds) as http_client:
@@ -308,6 +379,8 @@ def _cmd_start(args: argparse.Namespace, settings: Settings, db: Database) -> in
             wakeup = next_fans_at
             if x_enabled:
                 wakeup = min(wakeup, next_x_at)
+            if ig_enabled:
+                wakeup = min(wakeup, next_ig_at)
             if settings.youtube_target_channel_ids:
                 wakeup = min(wakeup, next_yt_check_at)
             sleep_for = max(1.0, wakeup - time.monotonic())
@@ -374,7 +447,7 @@ def build_parser() -> argparse.ArgumentParser:
     run_p = sub.add_parser("run", help="Run one polling and delivery cycle")
     run_p.add_argument(
         "--source",
-        choices=["all", "fans", "x"],
+        choices=["all", "fans", "x", "ig"],
         default="all",
         help="Which polling source to run (default: all)",
     )
@@ -439,6 +512,7 @@ def main(argv: list[str] | None = None) -> int:
             settings.gemini_api_key,
             settings.youtube_webhook_secret,
             settings.x_auth_token,
+            settings.ig_session_id,
         )
         if s
     ]

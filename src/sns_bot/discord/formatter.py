@@ -15,6 +15,11 @@ _X_ACCOUNT_TAGS: dict[str, str] = {
     "jypjapan_nmixx": "#NMIXX_JAPAN",
 }
 
+_IG_ACCOUNT_TAGS: dict[str, str] = {
+    "nmixx_official": "#NMIXX_OFFICIAL",
+    "jypjapan_nmixx": "#NMIXX_JAPAN",
+}
+
 
 @dataclass(frozen=True)
 class DiscordChunk:
@@ -35,6 +40,9 @@ def _build_main_content(
         header_tokens.append(f"<@&{ping_role_id}>")
     if post.source == "x" and post.author_code:
         tag = _X_ACCOUNT_TAGS.get(post.author_code.lower(), f"#{post.author_code.upper()}")
+        header_tokens.append(tag)
+    elif post.source == "ig" and post.author_code:
+        tag = _IG_ACCOUNT_TAGS.get(post.author_code.lower(), f"#{post.author_code.upper()}")
         header_tokens.append(tag)
 
     seen_member_roles: set[str] = {ping_role_id} if ping_role_id else set()

@@ -69,6 +69,16 @@ class Settings(BaseSettings):
     x_poll_interval_seconds: int = 600
     x_poll_jitter_seconds: int = 120
 
+    ig_target_channels: str = ""
+    ig_usernames: str = "nmixx_official,jypjapan_nmixx"
+    ig_session_path: Path = Path("data/ig_session.json")
+    ig_session_id: str | None = None
+    ig_ping_role_id: str | None = None
+    ig_ping_secondary_channels: bool = False
+    ig_poll_interval_seconds: int = 900
+    ig_poll_jitter_seconds: int = 180
+    ig_max_post_age_hours: int = 48
+
     gemini_api_key: str | None = None
     gemini_model: str = "gemini-3.1-flash-lite"
     translate_target_lang: str = "vi"
@@ -180,3 +190,32 @@ class Settings(BaseSettings):
         if not raw:
             return None
         return parse_discord_channel_id(raw)
+
+    @computed_field
+    @property
+    def ig_target_channel_ids(self) -> list[str]:
+        """Parsed, deduplicated list of Discord channel/thread IDs for Instagram."""
+        seen: set[str] = set()
+        result: list[str] = []
+        for item in self.ig_target_channels.split(","):
+            item = item.strip()
+            if not item:
+                continue
+            cid = parse_discord_channel_id(item)
+            if cid not in seen:
+                seen.add(cid)
+                result.append(cid)
+        return result
+
+    @computed_field
+    @property
+    def ig_tracked_usernames(self) -> list[str]:
+        """Parsed, deduplicated list of Instagram usernames to track."""
+        seen: set[str] = set()
+        result: list[str] = []
+        for item in self.ig_usernames.split(","):
+            uname = item.strip().lstrip("@").lower()
+            if uname and uname not in seen:
+                seen.add(uname)
+                result.append(uname)
+        return result

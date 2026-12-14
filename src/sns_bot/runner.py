@@ -35,6 +35,8 @@ def _allow_secondary_ping(source_name: str, settings: Settings) -> bool:
         return settings.youtube_ping_secondary_channels
     if source_name == "x":
         return settings.x_ping_secondary_channels
+    if source_name == "ig":
+        return settings.ig_ping_secondary_channels
     return settings.fans_ping_secondary_channels
 
 
@@ -43,6 +45,8 @@ def _resolve_ping_role_id(post: Post, settings: Settings) -> str | None:
         return settings.youtube_ping_role_id
     if post.source == "x":
         return settings.x_ping_role_id
+    if post.source == "ig":
+        return settings.ig_ping_role_id
     return settings.fans_ping_role_id
 
 
