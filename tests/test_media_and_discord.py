@@ -188,7 +188,7 @@ def test_gemini_translation_success_and_fallback(monkeypatch) -> None:
     fallback_chunks = format_post_chunks(
         post, files=[], fallback_links=[], ping_role_id="999000", translated_text=fail
     )
-    assert fallback_chunks[0].content == "<@&999000>\n\n안녕"
+    assert fallback_chunks[0].content == "<@&999000>\n\n```\n안녕\n```"
 
 
 @respx.mock
