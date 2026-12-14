@@ -415,7 +415,6 @@ def _cmd_test_youtube(args: argparse.Namespace, settings: Settings, db: Database
 
 def _cmd_test_discord(args: argparse.Namespace, settings: Settings) -> int:
     targets = [args.channel_id] if args.channel_id else settings.fans_target_channel_ids
-    primary = targets[0] if targets else None
     webhook_url = settings.webhook_url_for_source("fans")
     with httpx.Client(timeout=settings.http_timeout_seconds) as http_client:
         discord_client = DiscordClient(http_client=http_client)
@@ -424,7 +423,6 @@ def _cmd_test_discord(args: argparse.Namespace, settings: Settings) -> int:
                 channel_id=cid,
                 content=args.message,
                 webhook_url=webhook_url,
-                thread_id=cid if (webhook_url and cid != primary) else None,
             )
             print(f"Sent test message to channel {cid} -> message_id={msg_id}")
     return 0

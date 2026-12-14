@@ -24,7 +24,7 @@ def _make_jwt() -> str:
 def test_end_to_end_baseline_then_partial_failure_then_retry(tmp_path: Path) -> None:
     settings = Settings(
         _env_file=None,
-        fans_target_channels="111,222",
+        fans_target_channels="111",
         fans_webhook_url="https://discord.com/api/webhooks/fans_wh/tok",
         retry_base_seconds=0,  # immediate retry in test
         db_path=tmp_path / "bot.db",
@@ -82,14 +82,11 @@ def test_end_to_end_baseline_then_partial_failure_then_retry(tmp_path: Path) -> 
     )
 
     wh = "https://discord.com/api/webhooks/fans_wh/tok"
+    # Cycle 2 fails (500/403 -> enqueued), Cycle 3 retry succeeds
     chan1 = respx.post(f"{wh}?wait=true&with_components=true").mock(
-        return_value=httpx.Response(200, json={"id": "m1"})
-    )
-    # Channel 222 fails on cycle 2 (403), succeeds on cycle 3
-    chan2 = respx.post(f"{wh}?wait=true&with_components=true&thread_id=222").mock(
         side_effect=[
             httpx.Response(403, json={"message": "Missing Permissions"}),
-            httpx.Response(200, json={"id": "m2"}),
+            httpx.Response(200, json={"id": "m1"}),
         ]
     )
 
@@ -102,26 +99,23 @@ def test_end_to_end_baseline_then_partial_failure_then_retry(tmp_path: Path) -> 
         assert s1.baseline_created is True
         assert s1.sent_count == 0
         assert chan1.call_count == 0
-        assert chan2.call_count == 0
 
-        # Cycle 2: post 11 sent to 111, fails on 222 -> enqueued
+        # Cycle 2: post 11 fails -> enqueued
         s2 = run_source_cycle(fans, db, dc, settings.fans_target_channel_ids, http, settings)
-        assert s2.sent_count == 1
+        assert s2.sent_count == 0
         assert s2.failed_count == 1
-        assert db.is_posted("fans", "11", "111") is True
-        assert db.is_posted("fans", "11", "222") is False
+        assert db.is_posted("fans", "11", "111") is False
 
-        # Cycle 3: retry succeeds for 222, 111 is NOT duplicated
+        # Cycle 3: retry succeeds for 111
         s3 = run_source_cycle(fans, db, dc, settings.fans_target_channel_ids, http, settings)
         assert s3.retried_count == 1
         assert s3.sent_count == 0
-        assert chan1.call_count == 1
-        assert chan2.call_count == 2
-        assert db.is_posted("fans", "11", "222") is True
+        assert chan1.call_count == 2
+        assert db.is_posted("fans", "11", "111") is True
 
-        # Cycle 4: switching to new target channels does NOT backfill old known posts
+        # Cycle 4: switching to new target channel does NOT backfill old known posts
         s4 = run_source_cycle(fans, db, dc, ["333"], http, settings)
         assert s4.sent_count == 0
-        assert chan1.call_count == 1
+        assert chan1.call_count == 2
 
     db.close()

@@ -93,7 +93,6 @@ class DiscordClient:
         allowed_mentions: dict[str, Any] | None = None,
         components: list[dict[str, Any]] | None = None,
         webhook_url: str | None = None,
-        thread_id: str | None = None,
         max_attempts: int = 4,
     ) -> str:
         """Post a message (with optional files and components) via Discord Webhook."""
@@ -109,17 +108,12 @@ class DiscordClient:
         if components:
             payload["components"] = components
 
-        params: dict[str, str] = {"wait": "true", "with_components": "true"}
-        if thread_id:
-            params["thread_id"] = thread_id
+        params = {"wait": "true", "with_components": "true"}
         sep = "&" if "?" in webhook_url else "?"
         url = f"{webhook_url}{sep}{urlencode(params)}"
-        label = (
-            f"webhook(thread={thread_id})"
-            if thread_id
-            else f"webhook(channel={channel_id})"
+        return self._send_payload(
+            url, f"webhook(channel={channel_id})", payload, attachments, max_attempts=max_attempts
         )
-        return self._send_payload(url, label, payload, attachments, max_attempts=max_attempts)
 
     @staticmethod
     def _extract_retry_after(resp: httpx.Response) -> float:

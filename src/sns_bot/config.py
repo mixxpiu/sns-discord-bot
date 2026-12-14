@@ -42,7 +42,6 @@ class Settings(BaseSettings):
     fans_category: str = "ARTIST"
     fans_ping_role_id: str | None = None
     fans_member_role_ids: str = ""
-    fans_ping_secondary_channels: bool = False
     fans_client_version: str = "2.2649.3"
     fans_language: str = "en"
     fans_refresh_threshold_seconds: int = 7200
@@ -51,7 +50,6 @@ class Settings(BaseSettings):
     youtube_webhook_url: str | None = None
     youtube_channel_ids: str = "UCnUAyD4t2LkvW68YrDh7fDg,UCcSs_ahfAdcXif9ytpARdfQ"
     youtube_ping_role_id: str | None = None
-    youtube_ping_secondary_channels: bool = False
     youtube_callback_url: str | None = None
     youtube_webhook_host: str = "0.0.0.0"
     youtube_webhook_port: int = 8000
@@ -64,7 +62,6 @@ class Settings(BaseSettings):
     x_auth_token: str | None = None
     x_session_path: Path = Path("data/x_session")
     x_ping_role_id: str | None = None
-    x_ping_secondary_channels: bool = False
     x_include_retweets: bool = False
     x_include_replies: bool = False
     x_poll_interval_seconds: int = 600
@@ -76,7 +73,6 @@ class Settings(BaseSettings):
     ig_session_path: Path = Path("data/ig_session.json")
     ig_session_id: str | None = None
     ig_ping_role_id: str | None = None
-    ig_ping_secondary_channels: bool = False
     ig_poll_interval_seconds: int = 900
     ig_poll_jitter_seconds: int = 180
     ig_max_post_age_hours: int = 48

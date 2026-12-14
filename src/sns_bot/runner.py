@@ -30,16 +30,6 @@ class RunSummary:
     baseline_created: bool = False
 
 
-def _allow_secondary_ping(source_name: str, settings: Settings) -> bool:
-    if source_name == "youtube":
-        return settings.youtube_ping_secondary_channels
-    if source_name == "x":
-        return settings.x_ping_secondary_channels
-    if source_name == "ig":
-        return settings.ig_ping_secondary_channels
-    return settings.fans_ping_secondary_channels
-
-
 def _resolve_ping_role_id(post: Post, settings: Settings) -> str | None:
     if post.source == "youtube":
         return settings.youtube_ping_role_id
@@ -72,7 +62,6 @@ def deliver_post_to_channel(
     http_client: httpx.Client,
     settings: Settings,
     allow_ping: bool = True,
-    is_secondary_thread: bool = False,
     dry_run: bool = False,
 ) -> list[str]:
     """Prepare media and send all message chunks for a single post to one channel."""
@@ -108,7 +97,6 @@ def deliver_post_to_channel(
             return ["dry-run"]
 
         webhook_url = settings.webhook_url_for_source(post.source)
-        thread_id = channel_id if (webhook_url and is_secondary_thread) else None
         components = build_source_link_components(post)
         sent_ids: list[str] = []
         for idx, chunk in enumerate(chunks):
@@ -124,7 +112,6 @@ def deliver_post_to_channel(
                 allowed_mentions=mentions,
                 components=components if idx == 0 else None,
                 webhook_url=webhook_url,
-                thread_id=thread_id,
             )
             sent_ids.append(msg_id)
         return sent_ids
@@ -159,17 +146,13 @@ def run_source_cycle(
                     db.delete_retry(source_name, post.post_id, item.target_channel_id)
                 continue
             try:
-                allow_ping = item.target_channel_id == primary_channel_id or (
-                    _allow_secondary_ping(source_name, settings)
-                )
                 msg_ids = deliver_post_to_channel(
                     post,
                     item.target_channel_id,
                     discord_client,
                     http_client,
                     settings,
-                    allow_ping=allow_ping,
-                    is_secondary_thread=(item.target_channel_id != primary_channel_id),
+                    allow_ping=True,
                     dry_run=dry_run,
                 )
                 if not dry_run:
@@ -323,8 +306,7 @@ def run_source_cycle(
                         discord_client,
                         http_client,
                         settings,
-                        allow_ping=_allow_secondary_ping(source_name, settings),
-                        is_secondary_thread=True,
+                        allow_ping=True,
                         dry_run=True,
                     )
                     sent_count += 1
@@ -337,8 +319,7 @@ def run_source_cycle(
                         discord_client,
                         http_client,
                         settings,
-                        allow_ping=_allow_secondary_ping(source_name, settings),
-                        is_secondary_thread=True,
+                        allow_ping=True,
                         dry_run=False,
                     )
                     db.mark_posted(

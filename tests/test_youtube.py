@@ -17,7 +17,7 @@ from sns_bot.storage.db import Database
 def _make_settings(tmp_path: Path) -> Settings:
     return Settings(
         fans_target_channels="111",
-        youtube_target_channels="111,222",
+        youtube_target_channels="111",
         youtube_webhook_url="https://discord.com/api/webhooks/yt_wh/tok",
         youtube_channel_ids="UCnUAyD4t2LkvW68YrDh7fDg,UCcSs_ahfAdcXif9ytpARdfQ",
         youtube_ping_role_id="1453373921134117026",
@@ -128,9 +128,6 @@ def test_youtube_upcoming_skips_then_sends_when_live_and_ignores_edits(tmp_path:
     primary_send = respx.post(f"{wh}?wait=true&with_components=true").mock(
         return_value=httpx.Response(200, json={"id": "msg_111"})
     )
-    topic_send = respx.post(f"{wh}?wait=true&with_components=true&thread_id=222").mock(
-        return_value=httpx.Response(200, json={"id": "msg_222"})
-    )
 
     try:
         with httpx.Client() as http_client:
@@ -152,21 +149,16 @@ def test_youtube_upcoming_skips_then_sends_when_live_and_ignores_edits(tmp_path:
             assert retried == 0
             assert db.list_youtube_upcoming() == []
             assert primary_send.call_count == 1
-            assert topic_send.call_count == 1
 
             import re
 
             raw_p = primary_send.calls[0].request.content.decode("utf-8", errors="ignore")
-            raw_t = topic_send.calls[0].request.content.decode("utf-8", errors="ignore")
             m_p = re.search(r'name="payload_json"\r\n\r\n(\{.*?\})\r\n--', raw_p)
-            m_t = re.search(r'name="payload_json"\r\n\r\n(\{.*?\})\r\n--', raw_t)
-            assert m_p and m_t
+            assert m_p
             p_payload = json.loads(m_p.group(1))
-            t_payload = json.loads(m_t.group(1))
             expected = "<@&1453373921134117026>\n\n```\nĐang phát trực tiếp!\n```\n\u2800"
             assert p_payload["content"] == expected
             assert p_payload["allowed_mentions"] == {"roles": ["1453373921134117026"]}
-            assert t_payload["allowed_mentions"] == {"parse": [], "replied_user": False}
             assert p_payload["components"][0]["components"][0]["label"] == "Xem trên YouTube"
             assert "0_hqdefault.jpg" in raw_p
 

@@ -73,11 +73,9 @@ def process_youtube_video_event(
             db.remove_youtube_upcoming(video_id)
 
         post = to_post(info)
-        primary_channel_id = target_channel_ids[0]
         sent_any = False
 
         for cid in pending_targets:
-            allow_ping = (cid == primary_channel_id) or settings.youtube_ping_secondary_channels
             try:
                 msg_ids = deliver_post_to_channel(
                     post=post,
@@ -85,8 +83,7 @@ def process_youtube_video_event(
                     discord_client=discord_client,
                     http_client=http_client,
                     settings=settings,
-                    allow_ping=allow_ping,
-                    is_secondary_thread=(cid != primary_channel_id),
+                    allow_ping=True,
                     dry_run=dry_run,
                 )
                 if not dry_run:
@@ -148,8 +145,6 @@ def check_pending_upcoming_and_retries(
             logger.warning("Failed checking upcoming YouTube video %s: %s", video_id, exc)
 
     retried = 0
-    target_ids = settings.youtube_target_channel_ids
-    primary_channel_id = target_ids[0] if target_ids else None
     with _EVENT_LOCK:
         due = db.get_due_retries(SOURCE_NAME, max_attempts=settings.retry_max_attempts)
         for item in due:
@@ -158,10 +153,6 @@ def check_pending_upcoming_and_retries(
                 if not dry_run:
                     db.delete_retry(SOURCE_NAME, post.post_id, item.target_channel_id)
                 continue
-            allow_ping = (
-                item.target_channel_id == primary_channel_id
-                or settings.youtube_ping_secondary_channels
-            )
             try:
                 msg_ids = deliver_post_to_channel(
                     post=post,
@@ -169,8 +160,7 @@ def check_pending_upcoming_and_retries(
                     discord_client=discord_client,
                     http_client=http_client,
                     settings=settings,
-                    allow_ping=allow_ping,
-                    is_secondary_thread=(item.target_channel_id != primary_channel_id),
+                    allow_ping=True,
                     dry_run=dry_run,
                 )
                 if not dry_run:
