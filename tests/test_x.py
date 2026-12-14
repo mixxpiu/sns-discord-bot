@@ -109,7 +109,7 @@ def test_formatter_renders_x_role_and_multiple_member_roles() -> None:
     assert len(chunks) == 1
     assert chunks[0].content == (
         "<@&1487397330293624913> #WE_NMIXX <@&1581666010392436888> <@&1581666012670070885>\n\n"
-        "```\nXin chào!\n```\n-# (Dịch bởi AI)"
+        "```\nXin chào!\n```"
     )
 
 

@@ -63,21 +63,17 @@ def _build_main_content(
     if post.is_premium:
         body = f"[Premium]\n{body}" if body else "[Premium]"
 
-    ai_note = "-# (Dịch bởi AI)" if translated_text and translated_text.strip() else ""
     extra = "\n".join(fallback_links) if fallback_links else ""
 
     if not body and not extra:
         return role_tags[:DISCORD_MAX_CONTENT]
-
-    suffix_parts = [p for p in (ai_note, extra) if p]
-    suffix = "\n".join(suffix_parts)
 
     wrap_youtube_link = post.source == "youtube" and bool(post.url)
     wrap_code_block = not wrap_youtube_link
     link_overhead = (len(post.url) + 4) if wrap_youtube_link else 0
     fence_overhead = 8 if wrap_code_block else 0  # "```\n" + "\n```"
 
-    overhead_parts = [p for p in (role_tags, suffix) if p]
+    overhead_parts = [p for p in (role_tags, extra) if p]
     overhead = (
         sum(len(p) for p in overhead_parts)
         + (len(overhead_parts) * 2)
@@ -99,14 +95,9 @@ def _build_main_content(
             body = f"[{body}]({post.url})"
         else:
             body = f"```\n{body}\n```"
-        if ai_note:
-            body = f"{body}\n{ai_note}"
         parts.append(body)
     elif wrap_youtube_link:
-        masked = f"[{post.url}]({post.url})"
-        parts.append(f"{masked}\n{ai_note}" if ai_note else masked)
-    elif ai_note:
-        parts.append(ai_note)
+        parts.append(f"[{post.url}]({post.url})")
 
     if extra:
         parts.append(extra)

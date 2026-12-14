@@ -152,7 +152,7 @@ def test_youtube_upcoming_skips_then_sends_when_live_and_ignores_edits(tmp_path:
             assert "<@&1453373921134117026>" in p_payload["content"]
             expected_link = "[Đang phát trực tiếp!](https://www.youtube.com/watch?v=vid_live)"
             assert expected_link in p_payload["content"]
-            assert "-# (Dịch bởi AI)" in p_payload["content"]
+            assert "-# (Dịch bởi AI)" not in p_payload["content"]
 
             # 3. Subsequent edit event on already-posted video is ignored without hitting YouTube
             calls_before = watch_route.call_count
