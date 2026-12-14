@@ -54,25 +54,22 @@ def _build_main_content(
         return role_tags[:DISCORD_MAX_CONTENT]
 
     wrap_youtube_link = post.source == "youtube" and bool(post.url)
-    wrap_code_block = not wrap_youtube_link
-    needs_trailing_spacer = wrap_code_block and (has_attachments or bool(extra))
+    needs_trailing_spacer = (not wrap_youtube_link) and (has_attachments or bool(extra))
     link_overhead = (len(post.url) + 4) if wrap_youtube_link else 0
-    fence_overhead = (10 if needs_trailing_spacer else 8) if wrap_code_block else 0
+    spacer_overhead = 2 if needs_trailing_spacer else 0  # "\n\u2800"
 
     overhead_parts = [p for p in (role_tags, extra) if p]
     overhead = (
         sum(len(p) for p in overhead_parts)
         + (len(overhead_parts) * 2)
         + link_overhead
-        + fence_overhead
+        + spacer_overhead
     )
     available = max(0, DISCORD_MAX_CONTENT - overhead)
 
     if body:
         if wrap_youtube_link:
             body = body.replace("[", "\\[").replace("]", "\\]")
-        else:
-            body = body.replace("```", "'''")
         if len(body) > available:
             body = body[: max(0, available - 3)].rstrip() + "..."
             if wrap_youtube_link and body.endswith("\\..."):
@@ -80,9 +77,7 @@ def _build_main_content(
         if wrap_youtube_link:
             body = f"[{body}]({post.url})"
         elif needs_trailing_spacer:
-            body = f"```\n{body}\n```\n\u2800"
-        else:
-            body = f"```\n{body}\n```"
+            body = f"{body}\n\u2800"
         parts.append(body)
     elif wrap_youtube_link:
         parts.append(f"[{post.url}]({post.url})")
