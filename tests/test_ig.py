@@ -41,10 +41,13 @@ def test_ig_media_to_post_skips_reels_and_keeps_youtube_links() -> None:
     reel = _fake_ig_media(media_type=2, product_type="clips", video_url="https://ig.example/r.mp4")
     assert ig_media_to_post(reel) is None
 
-    feed_post = _fake_ig_media()
+    feed_post = _fake_ig_media(
+        caption="ㅤ⠀\nNew post!\nhttps://youtu.be/abc123\n#NMIXX #설윤 #SULLYOON"
+    )
     post = ig_media_to_post(feed_post)
     assert post is not None
     assert post.post_id == "9001"
+    assert post.text.startswith("New post!")
     assert post.member_codes == ["sullyoon"]
     assert "https://youtu.be/abc123" in post.text
     assert "#" not in post.text

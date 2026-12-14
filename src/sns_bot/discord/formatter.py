@@ -38,11 +38,12 @@ def _build_main_content(
     if role_tags:
         parts.append(role_tags)
 
-    body = (
-        translated_text.strip()
+    raw_body = (
+        translated_text
         if translated_text and translated_text.strip()
-        else post.text.strip()
+        else post.text
     )
+    body = raw_body.strip(" \t\r\n\u2800\u3164\u200b\ufeff")
     if post.is_premium:
         body = f"[Premium]\n{body}" if body else "[Premium]"
 

@@ -18,6 +18,7 @@ MEMBER_HASHTAG_ALIASES: dict[str, str] = {
 }
 
 _HASHTAG_RE = re.compile(r"(?<!\S)#([^\s#]+)")
+_INVISIBLE_LINE_CHARS = " \t\r\n\u2800\u3164\u200b\ufeff"
 
 
 def extract_member_codes(text: str) -> list[str]:
@@ -34,7 +35,10 @@ def extract_member_codes(text: str) -> list[str]:
 def strip_hashtags(text: str) -> str:
     """Remove all #hashtag tokens and collapse resulting extra whitespace/blank lines."""
     cleaned = _HASHTAG_RE.sub("", text)
-    lines = [re.sub(r"[ \t]{2,}", " ", line).strip() for line in cleaned.splitlines()]
+    lines = [
+        re.sub(r"[ \t]{2,}", " ", line).strip(_INVISIBLE_LINE_CHARS)
+        for line in cleaned.splitlines()
+    ]
     compact: list[str] = []
     for line in lines:
         if line:
