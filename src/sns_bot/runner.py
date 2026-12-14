@@ -9,7 +9,7 @@ import httpx
 
 from sns_bot.config import Settings
 from sns_bot.discord.client import DiscordClient
-from sns_bot.discord.formatter import format_post_chunks
+from sns_bot.discord.formatter import build_source_link_components, format_post_chunks
 from sns_bot.media import prepare_media_for_post
 from sns_bot.models import Post
 from sns_bot.sources.base import SourceAdapter
@@ -106,6 +106,7 @@ def deliver_post_to_channel(
             )
             return ["dry-run"]
 
+        components = build_source_link_components(post)
         sent_ids: list[str] = []
         for idx, chunk in enumerate(chunks):
             mentions = (
@@ -119,6 +120,7 @@ def deliver_post_to_channel(
                 files=chunk.files,
                 allowed_mentions=mentions,
                 reply_to_message_id=sent_ids[0] if idx > 0 else None,
+                components=components if idx == 0 else None,
             )
             sent_ids.append(msg_id)
         return sent_ids

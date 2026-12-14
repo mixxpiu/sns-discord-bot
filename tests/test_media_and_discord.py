@@ -253,3 +253,58 @@ def test_discord_client_forward_message() -> None:
         "message_id": "msg_a",
         "channel_id": "111",
     }
+
+
+@respx.mock
+def test_build_source_link_components_and_send() -> None:
+    import json
+
+    from sns_bot.discord.formatter import build_source_link_components
+
+    for source, expected_label in (
+        ("fans", "Xem trên FANS"),
+        ("youtube", "Xem trên YouTube"),
+        ("x", "Xem trên X"),
+        ("ig", "Xem trên Instagram"),
+    ):
+        post = Post(
+            source=source,
+            post_id="1",
+            author="NMIXX",
+            text="hi",
+            url=f"https://example.com/{source}/1",
+            published_at="2026-12-14T00:00:00+00:00",
+        )
+        comps = build_source_link_components(post)
+        assert comps == [
+            {
+                "type": 1,
+                "components": [
+                    {
+                        "type": 2,
+                        "style": 5,
+                        "label": expected_label,
+                        "url": f"https://example.com/{source}/1",
+                    }
+                ],
+            }
+        ]
+
+    route = respx.post(f"{DISCORD_API_BASE}/channels/111/messages").mock(
+        return_value=httpx.Response(200, json={"id": "btn_1"})
+    )
+    yt_post = Post(
+        source="youtube",
+        post_id="1",
+        author="NMIXX",
+        text="hi",
+        url="https://www.youtube.com/watch?v=abc",
+        published_at="2026-12-14T00:00:00+00:00",
+    )
+    comps = build_source_link_components(yt_post)
+    with httpx.Client() as client:
+        dc = DiscordClient("bot-tok", client)
+        dc.send_message("111", "hello", components=comps)
+
+    sent_payload = json.loads(route.calls[0].request.content)
+    assert sent_payload["components"] == comps

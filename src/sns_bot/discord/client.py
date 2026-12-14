@@ -106,6 +106,7 @@ class DiscordClient:
         files: list[Path] | None = None,
         allowed_mentions: dict[str, Any] | None = None,
         reply_to_message_id: str | None = None,
+        components: list[dict[str, Any]] | None = None,
         max_attempts: int = 4,
     ) -> str:
         """Post a message (with optional files) to a Discord channel or thread."""
@@ -120,6 +121,8 @@ class DiscordClient:
                 "message_id": reply_to_message_id,
                 "fail_if_not_exists": False,
             }
+        if components:
+            payload["components"] = components
         return self._send_payload(channel_id, payload, attachments, max_attempts=max_attempts)
 
     def forward_message(

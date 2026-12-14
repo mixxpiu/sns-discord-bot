@@ -2,12 +2,40 @@
 
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from sns_bot.models import Post
 
 DISCORD_MAX_CONTENT = 2000
 DISCORD_MAX_FILES_PER_MSG = 10
 DISCORD_MAX_BATCH_BYTES = 8_500_000
+
+_SOURCE_BUTTON_LABELS: dict[str, str] = {
+    "fans": "Xem trên FANS",
+    "youtube": "Xem trên YouTube",
+    "x": "Xem trên X",
+    "ig": "Xem trên Instagram",
+}
+
+
+def build_source_link_components(post: Post) -> list[dict[str, Any]] | None:
+    """Build a Discord Action Row with a Link Button pointing to the original post."""
+    if not post.url or not post.url.startswith(("http://", "https://")):
+        return None
+    label = _SOURCE_BUTTON_LABELS.get(post.source, f"Xem trên {post.source.upper()}")
+    return [
+        {
+            "type": 1,
+            "components": [
+                {
+                    "type": 2,
+                    "style": 5,
+                    "label": label,
+                    "url": post.url,
+                }
+            ],
+        }
+    ]
 
 
 @dataclass(frozen=True)
