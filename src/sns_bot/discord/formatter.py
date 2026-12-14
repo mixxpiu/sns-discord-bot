@@ -9,12 +9,6 @@ DISCORD_MAX_CONTENT = 2000
 DISCORD_MAX_FILES_PER_MSG = 10
 DISCORD_MAX_BATCH_BYTES = 8_500_000
 
-_X_ACCOUNT_TAGS: dict[str, str] = {
-    "we_nmixx": "#WE_NMIXX",
-    "nmixx_official": "#NMIXX_OFFICIAL",
-    "jypjapan_nmixx": "#NMIXX_JAPAN",
-}
-
 _IG_ACCOUNT_TAGS: dict[str, str] = {
     "nmixx_official": "#NMIXX_OFFICIAL",
     "jypjapan_nmixx": "#NMIXX_JAPAN",
@@ -38,10 +32,7 @@ def _build_main_content(
     header_tokens: list[str] = []
     if ping_role_id:
         header_tokens.append(f"<@&{ping_role_id}>")
-    if post.source == "x" and post.author_code:
-        tag = _X_ACCOUNT_TAGS.get(post.author_code.lower(), f"#{post.author_code.upper()}")
-        header_tokens.append(tag)
-    elif post.source == "ig" and post.author_code:
+    if post.source == "ig" and post.author_code:
         tag = _IG_ACCOUNT_TAGS.get(post.author_code.lower(), f"#{post.author_code.upper()}")
         header_tokens.append(tag)
 

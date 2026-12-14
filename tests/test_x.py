@@ -108,16 +108,13 @@ def test_formatter_renders_x_role_and_multiple_member_roles() -> None:
     )
     assert len(chunks) == 1
     assert chunks[0].content == (
-        "<@&1487397330293624913> #WE_NMIXX <@&1581666010392436888> <@&1581666012670070885>\n\n"
+        "<@&1487397330293624913> <@&1581666010392436888> <@&1581666012670070885>\n\n"
         "```\nXin chào!\n```"
     )
 
 
-def test_formatter_renders_x_account_hashtags_for_official_and_japan() -> None:
-    for username, expected_tag in (
-        ("NMIXX_official", "#NMIXX_OFFICIAL"),
-        ("JYPJAPAN_NMIXX", "#NMIXX_JAPAN"),
-    ):
+def test_formatter_omits_x_account_hashtags() -> None:
+    for username in ("NMIXX_official", "JYPJAPAN_NMIXX"):
         tw = _fake_tweet(username=username, text="Hello #NMIXX")
         post = tweet_to_post(tw)
         assert post is not None
@@ -128,7 +125,7 @@ def test_formatter_renders_x_account_hashtags_for_official_and_japan() -> None:
             ping_role_id="1487397330293624913",
             translated_text="Xin chào",
         )
-        assert chunks[0].content.startswith(f"<@&1487397330293624913> {expected_tag}\n\n")
+        assert chunks[0].content == "<@&1487397330293624913>\n\n```\nXin chào\n```"
 
 
 def test_next_x_delay_respects_jitter_bounds() -> None:
