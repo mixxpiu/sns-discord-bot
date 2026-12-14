@@ -23,6 +23,7 @@ def _build_main_content(
     member_role_id: str | None = None,
     member_role_ids: list[str] | None = None,
     translated_text: str | None = None,
+    has_attachments: bool = False,
 ) -> str:
     header_tokens: list[str] = []
     if ping_role_id:
@@ -54,8 +55,9 @@ def _build_main_content(
 
     wrap_youtube_link = post.source == "youtube" and bool(post.url)
     wrap_code_block = not wrap_youtube_link
+    needs_trailing_spacer = wrap_code_block and (has_attachments or bool(extra))
     link_overhead = (len(post.url) + 4) if wrap_youtube_link else 0
-    fence_overhead = 10 if wrap_code_block else 0  # "```\n" + "\n```\n\u2800"
+    fence_overhead = (10 if needs_trailing_spacer else 8) if wrap_code_block else 0
 
     overhead_parts = [p for p in (role_tags, extra) if p]
     overhead = (
@@ -77,8 +79,10 @@ def _build_main_content(
                 body = body[:-4] + "..."
         if wrap_youtube_link:
             body = f"[{body}]({post.url})"
-        else:
+        elif needs_trailing_spacer:
             body = f"```\n{body}\n```\n\u2800"
+        else:
+            body = f"```\n{body}\n```"
         parts.append(body)
     elif wrap_youtube_link:
         parts.append(f"[{post.url}]({post.url})")
@@ -122,6 +126,7 @@ def format_post_chunks(
     translated_text: str | None = None,
 ) -> list[DiscordChunk]:
     """Split a post and its attachments into Discord-safe message chunks."""
+    batches = _batch_files(files)
     main_content = _build_main_content(
         post,
         fallback_links,
@@ -129,8 +134,8 @@ def format_post_chunks(
         member_role_id=member_role_id,
         member_role_ids=member_role_ids,
         translated_text=translated_text,
+        has_attachments=bool(batches),
     )
-    batches = _batch_files(files)
     if not batches:
         return [DiscordChunk(content=main_content, files=[])]
 
