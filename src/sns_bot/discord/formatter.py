@@ -73,21 +73,32 @@ def _build_main_content(
     suffix = "\n".join(suffix_parts)
 
     wrap_youtube_link = post.source == "youtube" and bool(post.url)
+    wrap_code_block = not wrap_youtube_link
     link_overhead = (len(post.url) + 4) if wrap_youtube_link else 0
+    fence_overhead = 8 if wrap_code_block else 0  # "```\n" + "\n```"
 
     overhead_parts = [p for p in (role_tags, suffix) if p]
-    overhead = sum(len(p) for p in overhead_parts) + (len(overhead_parts) * 2) + link_overhead
+    overhead = (
+        sum(len(p) for p in overhead_parts)
+        + (len(overhead_parts) * 2)
+        + link_overhead
+        + fence_overhead
+    )
     available = max(0, DISCORD_MAX_CONTENT - overhead)
 
     if body:
         if wrap_youtube_link:
             body = body.replace("[", "\\[").replace("]", "\\]")
+        else:
+            body = body.replace("```", "'''")
         if len(body) > available:
             body = body[: max(0, available - 3)].rstrip() + "..."
             if wrap_youtube_link and body.endswith("\\..."):
                 body = body[:-4] + "..."
         if wrap_youtube_link:
             body = f"[{body}]({post.url})"
+        else:
+            body = f"```\n{body}\n```"
         if ai_note:
             body = f"{body}\n{ai_note}"
         parts.append(body)
