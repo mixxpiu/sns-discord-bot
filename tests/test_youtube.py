@@ -156,7 +156,7 @@ def test_youtube_upcoming_skips_then_sends_when_live_and_ignores_edits(tmp_path:
             m_p = re.search(r'name="payload_json"\r\n\r\n(\{.*?\})\r\n--', raw_p)
             assert m_p
             p_payload = json.loads(m_p.group(1))
-            expected = "<@&1453373921134117026>\n\n```\nĐang phát trực tiếp!\n```\n\u2800"
+            expected = "```\nĐang phát trực tiếp!\n```\n\u2800\n<@&1453373921134117026>"
             assert p_payload["content"] == expected
             assert p_payload["allowed_mentions"] == {"roles": ["1453373921134117026"]}
             assert p_payload["components"][0]["components"][0]["label"] == "Xem trên YouTube"

@@ -124,7 +124,7 @@ def test_ping_role_id_formatting_and_allowed_mentions() -> None:
         ping_role_id="999000",
         member_role_id="888000",
     )
-    assert chunks[0].content == "<@&999000> <@&888000>\n\nhi\n```".replace("\nhi", "\n```\nhi")
+    assert chunks[0].content == "```\nhi\n```\n\u2800\n<@&999000> <@&888000>"
 
     wh = "https://discord.com/api/webhooks/111/tok"
     route = respx.post(f"{wh}?wait=true&with_components=true").mock(
@@ -182,18 +182,18 @@ def test_gemini_translation_success_and_fallback(monkeypatch) -> None:
     translated_chunks = format_post_chunks(
         post, files=[], fallback_links=[], ping_role_id="999000", translated_text=ok
     )
-    assert translated_chunks[0].content == "<@&999000>\n\n```\nXin chào\n```"
+    assert translated_chunks[0].content == "```\nXin chào\n```\n\u2800\n<@&999000>"
 
     fallback_chunks = format_post_chunks(
         post, files=[], fallback_links=[], ping_role_id="999000", translated_text=fail
     )
-    assert fallback_chunks[0].content == "<@&999000>\n\n```\n안녕\n```"
+    assert fallback_chunks[0].content == "```\n안녕\n```\n\u2800\n<@&999000>"
 
     img_file = Path("tests/test_media_and_discord.py")
     with_media_chunks = format_post_chunks(
         post, files=[img_file], fallback_links=[], ping_role_id="999000", translated_text=ok
     )
-    assert with_media_chunks[0].content == "<@&999000>\n\n```\nXin chào\n```\n\u2800"
+    assert with_media_chunks[0].content == "```\nXin chào\n```\n\u2800\n<@&999000>"
 
 
 @respx.mock
