@@ -32,12 +32,11 @@ def extract_member_codes(text: str) -> list[str]:
     return codes
 
 
-def strip_hashtags(text: str) -> str:
-    """Remove all #hashtag tokens and collapse resulting extra whitespace/blank lines."""
-    cleaned = _HASHTAG_RE.sub("", text)
+def strip_trailing_hashtags(text: str) -> str:
+    """Remove #hashtag tokens only at the end of content, preserving inline/middle hashtags."""
     lines = [
         re.sub(r"[ \t]{2,}", " ", line).strip(_INVISIBLE_LINE_CHARS)
-        for line in cleaned.splitlines()
+        for line in text.splitlines()
     ]
     compact: list[str] = []
     for line in lines:
@@ -47,4 +46,7 @@ def strip_hashtags(text: str) -> str:
             compact.append("")
     while compact and compact[-1] == "":
         compact.pop()
-    return "\n".join(compact)
+
+    normalized = "\n".join(compact)
+    stripped = re.sub(r"(?:^|\s+)(?:#[^\s#]+\s*)+$", "", normalized)
+    return stripped.strip(_INVISIBLE_LINE_CHARS)

@@ -6,7 +6,7 @@ from typing import Any
 from urllib.parse import urlparse
 
 from sns_bot.models import MediaItem, MediaType, Post
-from sns_bot.sources.text_utils import extract_member_codes, strip_hashtags
+from sns_bot.sources.text_utils import extract_member_codes, strip_trailing_hashtags
 
 SOURCE_NAME = "x"
 
@@ -120,7 +120,7 @@ def tweet_to_post(tweet: Any) -> Post | None:
     author_name = str(getattr(author_obj, "name", "") or username or "X")
 
     member_codes = extract_member_codes(raw_text)
-    clean_text = strip_hashtags(raw_text)
+    clean_text = strip_trailing_hashtags(raw_text)
 
     tweet_id = str(getattr(tweet, "id", ""))
     tweet_url = str(getattr(tweet, "url", "") or f"https://x.com/{username}/status/{tweet_id}")

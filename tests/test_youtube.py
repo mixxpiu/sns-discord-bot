@@ -86,6 +86,24 @@ def test_inspect_youtube_video_classifies_shorts_and_live() -> None:
         assert live_info.url == "https://www.youtube.com/watch?v=live1"
 
 
+def test_youtube_to_post_parses_member_hashtags_and_strips_only_trailing() -> None:
+    from sns_bot.sources.youtube.metadata import YouTubeVideoInfo, to_post
+
+    info = YouTubeVideoInfo(
+        video_id="yt1",
+        title='AAA "That part" #1 🎼 #NMIXX #LILY #HeavySerenade',
+        channel_name="NMIXX",
+        channel_id="UCnUAyD4t2LkvW68YrDh7fDg",
+        url="https://www.youtube.com/shorts/yt1",
+        thumbnail_url="https://i.ytimg.com/vi/yt1/hqdefault.jpg",
+        published_at="2026-12-15T09:00:00+00:00",
+        kind=YouTubeVideoKind.SHORTS,
+    )
+    post = to_post(info)
+    assert post.member_codes == ["lily"]
+    assert post.text == 'AAA "That part" #1 🎼'
+
+
 @respx.mock
 def test_youtube_upcoming_skips_then_sends_when_live_and_ignores_edits(tmp_path: Path) -> None:
     settings = _make_settings(tmp_path)

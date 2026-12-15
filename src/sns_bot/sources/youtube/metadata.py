@@ -8,6 +8,7 @@ import httpx
 from pydantic import BaseModel
 
 from sns_bot.models import MediaItem, MediaType, Post
+from sns_bot.sources.text_utils import extract_member_codes, strip_trailing_hashtags
 
 SOURCE_NAME = "youtube"
 
@@ -140,7 +141,8 @@ def to_post(info: YouTubeVideoInfo) -> Post:
         post_id=info.video_id,
         author=info.channel_name,
         author_code=info.channel_id,
-        text=info.title,
+        member_codes=extract_member_codes(info.title),
+        text=strip_trailing_hashtags(info.title),
         url=info.url,
         published_at=info.published_at,
         is_premium=False,

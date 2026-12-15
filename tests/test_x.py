@@ -28,14 +28,13 @@ def _fake_tweet(
 
 def test_tweet_to_post_parses_multi_member_hashtags_and_strips_all_hashtags() -> None:
     tw = _fake_tweet(
-        text="오늘도 화이팅!\n#NMIXX #엔믹스 #해원 #설윤 #SULLYOON https://t.co/abc123",
+        text="오늘도 #1 화이팅!\n#NMIXX #엔믹스 #해원 #설윤 #SULLYOON https://t.co/abc123",
         media=[SimpleNamespace(type="photo", media_url_https="https://pbs.twimg.com/media/1.jpg")],
     )
     post = tweet_to_post(tw)
     assert post is not None
     assert post.member_codes == ["haewon", "sullyoon"]
-    assert post.text == "오늘도 화이팅!"
-    assert "#" not in post.text
+    assert post.text == "오늘도 #1 화이팅!"
     assert len(post.media) == 1
     assert post.media[0].media_type == MediaType.IMAGE
     assert post.media[0].url == "https://pbs.twimg.com/media/1.jpg"

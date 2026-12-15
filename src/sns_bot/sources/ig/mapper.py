@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from sns_bot.models import MediaItem, MediaType, Post
-from sns_bot.sources.text_utils import extract_member_codes, strip_hashtags
+from sns_bot.sources.text_utils import extract_member_codes, strip_trailing_hashtags
 
 SOURCE_NAME = "ig"
 
@@ -80,7 +80,7 @@ def ig_media_to_post(media: Any, fallback_username: str = "") -> Post | None:
 
     raw_caption = str(getattr(media, "caption_text", "") or "")
     member_codes = extract_member_codes(raw_caption)
-    clean_text = strip_hashtags(raw_caption)
+    clean_text = strip_trailing_hashtags(raw_caption)
 
     post_id = str(getattr(media, "pk", ""))
     code = str(getattr(media, "code", "") or "")
