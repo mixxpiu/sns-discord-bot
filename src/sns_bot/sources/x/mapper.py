@@ -122,13 +122,17 @@ def tweet_to_post(tweet: Any) -> Post | None:
     member_codes = extract_member_codes(raw_text)
     clean_text = strip_hashtags(raw_text)
 
-    tweet_id = str(getattr(tweet, "id", ""))
-    tweet_url = str(getattr(tweet, "url", "") or f"https://x.com/{username}/status/{tweet_id}")
+    raw_tweet_id = str(getattr(tweet, "id", ""))
+    edit_control = getattr(tweet, "edit_control", None)
+    edit_ids = [str(x) for x in (getattr(edit_control, "tweet_ids", None) or []) if x]
+    # Use the initial tweet ID when available so X edits don't bypass dedupe as a new ID
+    canonical_id = edit_ids[0] if edit_ids else raw_tweet_id
+    tweet_url = str(getattr(tweet, "url", "") or f"https://x.com/{username}/status/{raw_tweet_id}")
     created = getattr(tweet, "created_on", None) or getattr(tweet, "date", None)
 
     return Post(
         source=SOURCE_NAME,
-        post_id=tweet_id,
+        post_id=canonical_id,
         author=author_name,
         author_code=username.lower() or None,
         member_codes=member_codes,

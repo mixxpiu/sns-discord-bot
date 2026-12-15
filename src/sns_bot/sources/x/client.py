@@ -109,21 +109,24 @@ class XClient:
 
         for tweet in raw_tweets:
             tid = str(getattr(tweet, "id", ""))
-            if not tid or tid in seen_ids:
+            edit_control = getattr(tweet, "edit_control", None)
+            edit_ids = [str(x) for x in (getattr(edit_control, "tweet_ids", None) or []) if x]
+            all_ids = [tid, *[eid for eid in edit_ids if eid != tid]]
+            if not tid or any(eid in seen_ids for eid in all_ids):
                 continue
-            seen_ids.add(tid)
+            seen_ids.update(all_ids)
 
             if not self._settings.x_include_retweets and getattr(tweet, "is_retweet", False):
                 continue
             if not self._settings.x_include_replies and getattr(tweet, "is_reply", False):
                 continue
 
+            if is_known_post is not None and any(is_known_post(eid) for eid in all_ids):
+                continue
+
             post = tweet_to_post(tweet)
             if post is None:
                 logger.info("Skipped X tweet %s (contains YouTube/TikTok link)", tid)
-                continue
-
-            if is_known_post is not None and is_known_post(post.post_id):
                 continue
 
             posts.append(post)

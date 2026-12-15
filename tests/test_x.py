@@ -128,6 +128,15 @@ def test_formatter_omits_x_account_hashtags() -> None:
         assert chunks[0].content == "```\nXin chào\n```\n\u2800\n<@&1487397330293624913>"
 
 
+def test_tweet_to_post_uses_initial_edit_control_id_for_dedupe() -> None:
+    edited = _fake_tweet(tid="2002", text="Edited post #NMIXX")
+    edited.edit_control = SimpleNamespace(tweet_ids=["1001", "2002"])
+    post = tweet_to_post(edited)
+    assert post is not None
+    assert post.post_id == "1001"
+    assert post.url == "https://x.com/WE_NMIXX/status/2002"
+
+
 def test_next_x_delay_respects_jitter_bounds() -> None:
     delays = [_next_x_delay(600, 120) for _ in range(50)]
     assert all(480.0 <= d <= 720.0 for d in delays)
